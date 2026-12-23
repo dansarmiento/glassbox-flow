@@ -1,0 +1,2832 @@
+{
+  "$defs": {
+    "AccessContext": {
+      "additionalProperties": false,
+      "description": "Fail-closed authorization metadata (boolean has_token_present only; zero raw tokens).",
+      "properties": {
+        "allowed_scopes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Allowed Scopes",
+          "type": "array"
+        },
+        "auth_mode": {
+          "$ref": "#/$defs/AuthMode"
+        },
+        "fail_closed_enforced": {
+          "title": "Fail Closed Enforced",
+          "type": "boolean"
+        },
+        "has_token_present": {
+          "title": "Has Token Present",
+          "type": "boolean"
+        },
+        "masked_columns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Masked Columns",
+          "type": "array"
+        },
+        "principal_label": {
+          "minLength": 1,
+          "title": "Principal Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "auth_mode",
+        "principal_label",
+        "has_token_present",
+        "fail_closed_enforced"
+      ],
+      "title": "AccessContext",
+      "type": "object"
+    },
+    "ArtifactEmittedPayload": {
+      "additionalProperties": false,
+      "description": "CustomEvent.value for name='glassbox.artifact.emitted'.",
+      "properties": {
+        "artifact_id": {
+          "minLength": 1,
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "artifact_type": {
+          "$ref": "#/$defs/ArtifactType"
+        },
+        "business_caption": {
+          "minLength": 1,
+          "title": "Business Caption",
+          "type": "string"
+        },
+        "dev_notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dev Notes"
+        },
+        "display_meta": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "title": "Display Meta",
+          "type": "object"
+        },
+        "event_name": {
+          "const": "glassbox.artifact.emitted",
+          "default": "glassbox.artifact.emitted",
+          "title": "Event Name",
+          "type": "string"
+        },
+        "payload": {
+          "discriminator": {
+            "mapping": {
+              "code_gate": "#/$defs/CodeGateArtifact",
+              "hitl_decision": "#/$defs/HitlDecisionArtifact",
+              "json_state": "#/$defs/JsonStateArtifact",
+              "metric_compare": "#/$defs/MetricCompareArtifact",
+              "rich_visual": "#/$defs/RichVisualArtifact",
+              "source_manifest": "#/$defs/SourceManifestArtifact",
+              "table_delta": "#/$defs/TableDeltaArtifact",
+              "text_provenance": "#/$defs/TextProvenanceArtifact"
+            },
+            "propertyName": "artifact_type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/SourceManifestArtifact"
+            },
+            {
+              "$ref": "#/$defs/TextProvenanceArtifact"
+            },
+            {
+              "$ref": "#/$defs/CodeGateArtifact"
+            },
+            {
+              "$ref": "#/$defs/HitlDecisionArtifact"
+            },
+            {
+              "$ref": "#/$defs/TableDeltaArtifact"
+            },
+            {
+              "$ref": "#/$defs/MetricCompareArtifact"
+            },
+            {
+              "$ref": "#/$defs/JsonStateArtifact"
+            },
+            {
+              "$ref": "#/$defs/RichVisualArtifact"
+            }
+          ],
+          "title": "Payload"
+        },
+        "role": {
+          "$ref": "#/$defs/ArtifactRole"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "role",
+        "artifact_type",
+        "business_caption",
+        "payload"
+      ],
+      "title": "ArtifactEmittedPayload",
+      "type": "object"
+    },
+    "ArtifactRole": {
+      "enum": [
+        "input",
+        "intermediate",
+        "output"
+      ],
+      "title": "ArtifactRole",
+      "type": "string"
+    },
+    "ArtifactType": {
+      "description": "8-way discriminator across C3-C7 artifacts.",
+      "enum": [
+        "source_manifest",
+        "text_provenance",
+        "code_gate",
+        "hitl_decision",
+        "table_delta",
+        "metric_compare",
+        "json_state",
+        "rich_visual"
+      ],
+      "title": "ArtifactType",
+      "type": "string"
+    },
+    "AstCheckResult": {
+      "additionalProperties": false,
+      "description": "Single static or policy check result over code, SQL, tool JSON, or Spark EXPLAIN.",
+      "properties": {
+        "check_id": {
+          "minLength": 1,
+          "title": "Check Id",
+          "type": "string"
+        },
+        "message": {
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "rule_name": {
+          "minLength": 1,
+          "title": "Rule Name",
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/CheckSeverity"
+        }
+      },
+      "required": [
+        "check_id",
+        "rule_name",
+        "passed",
+        "severity",
+        "message"
+      ],
+      "title": "AstCheckResult",
+      "type": "object"
+    },
+    "AuthMode": {
+      "enum": [
+        "obo_rls",
+        "service_principal",
+        "local_synthetic",
+        "anonymous_blocked"
+      ],
+      "title": "AuthMode",
+      "type": "string"
+    },
+    "BaseGeneratorSpec": {
+      "additionalProperties": false,
+      "description": "Generator metadata for Stage 0 synthetic data origin.",
+      "properties": {
+        "parameters": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "title": "Parameters",
+          "type": "object"
+        },
+        "seed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seed"
+        },
+        "tool": {
+          "minLength": 1,
+          "title": "Tool",
+          "type": "string"
+        },
+        "version": {
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool",
+        "version"
+      ],
+      "title": "BaseGeneratorSpec",
+      "type": "object"
+    },
+    "ChartHint": {
+      "enum": [
+        "bar_pair",
+        "partition_bars",
+        "grid_skip",
+        "gauge"
+      ],
+      "title": "ChartHint",
+      "type": "string"
+    },
+    "CheckSeverity": {
+      "enum": [
+        "info",
+        "warn",
+        "error"
+      ],
+      "title": "CheckSeverity",
+      "type": "string"
+    },
+    "CodeGateArtifact": {
+      "additionalProperties": false,
+      "description": "C5: Verified SQL, Python, JSON tool call, or Spark EXPLAIN FORMATTED gate.",
+      "properties": {
+        "artifact_type": {
+          "const": "code_gate",
+          "default": "code_gate",
+          "title": "Artifact Type",
+          "type": "string"
+        },
+        "ast_checks": {
+          "items": {
+            "$ref": "#/$defs/AstCheckResult"
+          },
+          "minItems": 1,
+          "title": "Ast Checks",
+          "type": "array"
+        },
+        "code_text": {
+          "minLength": 1,
+          "title": "Code Text",
+          "type": "string"
+        },
+        "display_meta": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "title": "Display Meta",
+          "type": "object"
+        },
+        "execution_summary": {
+          "$ref": "#/$defs/ExecutionSummary"
+        },
+        "language": {
+          "$ref": "#/$defs/CodeLanguage"
+        },
+        "operator_highlights": {
+          "items": {
+            "$ref": "#/$defs/OperatorHighlight"
+          },
+          "title": "Operator Highlights",
+          "type": "array"
+        }
+      },
+      "required": [
+        "language",
+        "code_text",
+        "ast_checks",
+        "execution_summary"
+      ],
+      "title": "CodeGateArtifact",
+      "type": "object"
+    },
+    "CodeLanguage": {
+      "enum": [
+        "sql",
+        "python",
+        "json_tool",
+        "spark_plan"
+      ],
+      "title": "CodeLanguage",
+      "type": "string"
+    },
+    "ColumnValueType": {
+      "enum": [
+        "string",
+        "integer",
+        "float",
+        "boolean",
+        "decimal_str",
+        "timestamp_utc",
+        "suppressed"
+      ],
+      "title": "ColumnValueType",
+      "type": "string"
+    },
+    "DeepLinks": {
+      "additionalProperties": false,
+      "description": "Read-only telemetry deep links to Project 0 MLflow 3 (:5050) and Phoenix (:6007).",
+      "properties": {
+        "mlflow_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mlflow Url"
+        },
+        "phoenix_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Phoenix Url"
+        }
+      },
+      "title": "DeepLinks",
+      "type": "object"
+    },
+    "DeterministicRuleEval": {
+      "additionalProperties": false,
+      "description": "Zero-Math deterministic rule evaluation (e.g., elapsed-day therapy duration).",
+      "properties": {
+        "computed_value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "title": "Computed Value"
+        },
+        "expression_label": {
+          "minLength": 1,
+          "title": "Expression Label",
+          "type": "string"
+        },
+        "inputs": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "title": "Inputs",
+          "type": "object"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "rule_id": {
+          "minLength": 1,
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "rule_name": {
+          "minLength": 1,
+          "title": "Rule Name",
+          "type": "string"
+        },
+        "threshold": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "title": "Threshold"
+        }
+      },
+      "required": [
+        "rule_id",
+        "rule_name",
+        "expression_label",
+        "inputs",
+        "computed_value",
+        "threshold",
+        "passed"
+      ],
+      "title": "DeterministicRuleEval",
+      "type": "object"
+    },
+    "DiffHighlight": {
+      "additionalProperties": false,
+      "description": "Summary parity or delta highlight on a C6 TableDeltaArtifact.",
+      "properties": {
+        "after_value": {
+          "title": "After Value",
+          "type": "string"
+        },
+        "before_value": {
+          "title": "Before Value",
+          "type": "string"
+        },
+        "column": {
+          "minLength": 1,
+          "title": "Column",
+          "type": "string"
+        },
+        "delta_value": {
+          "title": "Delta Value",
+          "type": "string"
+        },
+        "is_parity_pass": {
+          "title": "Is Parity Pass",
+          "type": "boolean"
+        },
+        "metric_label": {
+          "minLength": 1,
+          "title": "Metric Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "column",
+        "metric_label",
+        "before_value",
+        "after_value",
+        "delta_value",
+        "is_parity_pass"
+      ],
+      "title": "DiffHighlight",
+      "type": "object"
+    },
+    "EdgeTraversedPayload": {
+      "additionalProperties": false,
+      "description": "CustomEvent.value for name='glassbox.edge.traversed'.",
+      "properties": {
+        "condition_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Condition Label"
+        },
+        "display_meta": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "title": "Display Meta",
+          "type": "object"
+        },
+        "edge_id": {
+          "minLength": 1,
+          "title": "Edge Id",
+          "type": "string"
+        },
+        "event_name": {
+          "const": "glassbox.edge.traversed",
+          "default": "glassbox.edge.traversed",
+          "title": "Event Name",
+          "type": "string"
+        },
+        "iteration": {
+          "minimum": 1,
+          "title": "Iteration",
+          "type": "integer"
+        },
+        "latency_ms": {
+          "anyOf": [
+            {
+              "ge": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latency Ms"
+        },
+        "source_node_id": {
+          "minLength": 1,
+          "title": "Source Node Id",
+          "type": "string"
+        },
+        "target_node_id": {
+          "minLength": 1,
+          "title": "Target Node Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "edge_id",
+        "source_node_id",
+        "target_node_id",
+        "iteration"
+      ],
+      "title": "EdgeTraversedPayload",
+      "type": "object"
+    },
+    "EngineTelemetry": {
+      "additionalProperties": false,
+      "description": "Optional Spark / Delta Lake engine counters for C7 MetricCompareArtifact.",
+      "properties": {
+        "delta_commit_version": {
+          "anyOf": [
+            {
+              "ge": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Delta Commit Version"
+        },
+        "delta_files_scanned": {
+          "anyOf": [
+            {
+              "ge": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Delta Files Scanned"
+        },
+        "delta_files_skipped": {
+          "anyOf": [
+            {
+              "ge": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Delta Files Skipped"
+        },
+        "disk_spill_bytes": {
+          "anyOf": [
+            {
+              "ge": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Disk Spill Bytes"
+        },
+        "output_checksum_match": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Checksum Match"
+        },
+        "shuffle_read_bytes": {
+          "anyOf": [
+            {
+              "ge": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shuffle Read Bytes"
+        },
+        "shuffle_write_bytes": {
+          "anyOf": [
+            {
+              "ge": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shuffle Write Bytes"
+        }
+      },
+      "title": "EngineTelemetry",
+      "type": "object"
+    },
+    "ExecutionStatus": {
+      "enum": [
+        "passed",
+        "blocked",
+        "warning"
+      ],
+      "title": "ExecutionStatus",
+      "type": "string"
+    },
+    "ExecutionSummary": {
+      "additionalProperties": false,
+      "description": "Execution status summary for C5 CodeGateArtifact.",
+      "properties": {
+        "duration_ms": {
+          "anyOf": [
+            {
+              "ge": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Ms"
+        },
+        "engine": {
+          "minLength": 1,
+          "title": "Engine",
+          "type": "string"
+        },
+        "rows_affected": {
+          "anyOf": [
+            {
+              "ge": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rows Affected"
+        },
+        "status": {
+          "$ref": "#/$defs/ExecutionStatus"
+        },
+        "summary": {
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "engine",
+        "summary"
+      ],
+      "title": "ExecutionSummary",
+      "type": "object"
+    },
+    "FindingPolarity": {
+      "enum": [
+        "supports",
+        "contradicts",
+        "absent"
+      ],
+      "title": "FindingPolarity",
+      "type": "string"
+    },
+    "GlassboxEventName": {
+      "enum": [
+        "glassbox.topology.declared",
+        "glassbox.origin.manifest",
+        "glassbox.edge.traversed",
+        "glassbox.guardrail.evaluated",
+        "glassbox.artifact.emitted"
+      ],
+      "title": "GlassboxEventName",
+      "type": "string"
+    },
+    "GlassboxMetadata": {
+      "additionalProperties": false,
+      "description": "C1: Canonical metadata attached at BaseEvent.metadata['glassbox'] on every AG-UI event.",
+      "properties": {
+        "access_context": {
+          "$ref": "#/$defs/AccessContext"
+        },
+        "display_meta": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "title": "Display Meta",
+          "type": "object"
+        },
+        "emitted_at": {
+          "format": "date-time",
+          "title": "Emitted At",
+          "type": "string"
+        },
+        "iteration": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Iteration",
+          "type": "integer"
+        },
+        "lens_hint": {
+          "$ref": "#/$defs/LensHint",
+          "default": "both"
+        },
+        "lineage_keys": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Lineage Keys",
+          "type": "object"
+        },
+        "node_id": {
+          "minLength": 1,
+          "title": "Node Id",
+          "type": "string"
+        },
+        "repo_id": {
+          "minLength": 1,
+          "title": "Repo Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "glassbox.v1.1",
+          "default": "glassbox.v1.1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "stage": {
+          "$ref": "#/$defs/StageType"
+        },
+        "telemetry": {
+          "$ref": "#/$defs/TelemetryPointers"
+        }
+      },
+      "required": [
+        "repo_id",
+        "node_id",
+        "stage",
+        "emitted_at",
+        "access_context"
+      ],
+      "title": "GlassboxMetadata",
+      "type": "object"
+    },
+    "GlassboxRuntimeConfig": {
+      "additionalProperties": false,
+      "description": "C8: AST-pure frozen runtime configuration (constructed by src/config.py BaseSettings).",
+      "properties": {
+        "host": {
+          "default": "127.0.0.1",
+          "enum": [
+            "127.0.0.1",
+            "localhost"
+          ],
+          "title": "Host",
+          "type": "string"
+        },
+        "max_bundle_bytes": {
+          "default": 2097152,
+          "maximum": 2097152,
+          "minimum": 1,
+          "title": "Max Bundle Bytes",
+          "type": "integer"
+        },
+        "max_sample_rows": {
+          "default": 25,
+          "maximum": 25,
+          "minimum": 1,
+          "title": "Max Sample Rows",
+          "type": "integer"
+        },
+        "mlflow_uri": {
+          "default": "http://127.0.0.1:5050",
+          "title": "Mlflow Uri",
+          "type": "string"
+        },
+        "phoenix_uri": {
+          "default": "http://127.0.0.1:6007",
+          "title": "Phoenix Uri",
+          "type": "string"
+        },
+        "port": {
+          "default": 8130,
+          "maximum": 65535,
+          "minimum": 1024,
+          "title": "Port",
+          "type": "integer"
+        }
+      },
+      "title": "GlassboxRuntimeConfig",
+      "type": "object"
+    },
+    "GuardrailEvaluatedPayload": {
+      "additionalProperties": false,
+      "description": "CustomEvent.value for name='glassbox.guardrail.evaluated'.",
+      "properties": {
+        "business_message": {
+          "minLength": 1,
+          "title": "Business Message",
+          "type": "string"
+        },
+        "display_meta": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "title": "Display Meta",
+          "type": "object"
+        },
+        "event_name": {
+          "const": "glassbox.guardrail.evaluated",
+          "default": "glassbox.guardrail.evaluated",
+          "title": "Event Name",
+          "type": "string"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "gate_id": {
+          "minLength": 1,
+          "title": "Gate Id",
+          "type": "string"
+        },
+        "gate_name": {
+          "minLength": 1,
+          "title": "Gate Name",
+          "type": "string"
+        },
+        "rule_category": {
+          "$ref": "#/$defs/RuleCategory"
+        },
+        "technical_detail": {
+          "minLength": 1,
+          "title": "Technical Detail",
+          "type": "string"
+        },
+        "verdict": {
+          "$ref": "#/$defs/GuardrailOutcome"
+        }
+      },
+      "required": [
+        "gate_id",
+        "gate_name",
+        "verdict",
+        "rule_category",
+        "business_message",
+        "technical_detail"
+      ],
+      "title": "GuardrailEvaluatedPayload",
+      "type": "object"
+    },
+    "GuardrailOutcome": {
+      "enum": [
+        "pass",
+        "warn",
+        "block",
+        "escalate"
+      ],
+      "title": "GuardrailOutcome",
+      "type": "string"
+    },
+    "HitlAction": {
+      "enum": [
+        "APPROVE",
+        "REQUEST_MORE_INFO",
+        "ESCALATE_CLINICAL_DIRECTOR",
+        "HUMAN_DENY_WITH_RATIONALE"
+      ],
+      "title": "HitlAction",
+      "type": "string"
+    },
+    "HitlDecisionArtifact": {
+      "additionalProperties": false,
+      "description": "C5: Human-in-the-loop gate preventing autonomous final denials.",
+      "properties": {
+        "artifact_type": {
+          "const": "hitl_decision",
+          "default": "hitl_decision",
+          "title": "Artifact Type",
+          "type": "string"
+        },
+        "autonomous_denial_blocked": {
+          "title": "Autonomous Denial Blocked",
+          "type": "boolean"
+        },
+        "available_actions": {
+          "items": {
+            "$ref": "#/$defs/HitlAction"
+          },
+          "minItems": 1,
+          "title": "Available Actions",
+          "type": "array"
+        },
+        "display_meta": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "title": "Display Meta",
+          "type": "object"
+        },
+        "disposition": {
+          "$ref": "#/$defs/HitlDisposition"
+        },
+        "evidence_refs": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Evidence Refs",
+          "type": "array"
+        },
+        "gate_title": {
+          "minLength": 1,
+          "title": "Gate Title",
+          "type": "string"
+        },
+        "rationale_summary": {
+          "minLength": 1,
+          "title": "Rationale Summary",
+          "type": "string"
+        },
+        "reason_code": {
+          "minLength": 1,
+          "title": "Reason Code",
+          "type": "string"
+        },
+        "resolution": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HitlResolution"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "subject_id": {
+          "minLength": 1,
+          "title": "Subject Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "gate_title",
+        "subject_id",
+        "disposition",
+        "autonomous_denial_blocked",
+        "reason_code",
+        "rationale_summary",
+        "evidence_refs",
+        "available_actions"
+      ],
+      "title": "HitlDecisionArtifact",
+      "type": "object"
+    },
+    "HitlDisposition": {
+      "description": "Non-autonomous HITL dispositions (autonomous final DENIED is structurally impossible).",
+      "enum": [
+        "APPROVE_CANDIDATE",
+        "DENY_CANDIDATE",
+        "ESCALATE_HUMAN"
+      ],
+      "title": "HitlDisposition",
+      "type": "string"
+    },
+    "HitlResolution": {
+      "additionalProperties": false,
+      "description": "Human-authored resolution attached once a clinician/reviewer acts on a HITL gate.",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/HitlAction"
+        },
+        "rationale": {
+          "minLength": 1,
+          "title": "Rationale",
+          "type": "string"
+        },
+        "resolved_at": {
+          "format": "date-time",
+          "title": "Resolved At",
+          "type": "string"
+        },
+        "resolved_by": {
+          "minLength": 1,
+          "title": "Resolved By",
+          "type": "string"
+        }
+      },
+      "required": [
+        "resolved_by",
+        "action",
+        "rationale",
+        "resolved_at"
+      ],
+      "title": "HitlResolution",
+      "type": "object"
+    },
+    "IntakeQualityGate": {
+      "additionalProperties": false,
+      "description": "Intake DQD or structural gate recorded at Stage 0.",
+      "properties": {
+        "checked_records": {
+          "minimum": 0,
+          "title": "Checked Records",
+          "type": "integer"
+        },
+        "details": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Details"
+        },
+        "failed_records": {
+          "minimum": 0,
+          "title": "Failed Records",
+          "type": "integer"
+        },
+        "gate_id": {
+          "minLength": 1,
+          "title": "Gate Id",
+          "type": "string"
+        },
+        "gate_name": {
+          "minLength": 1,
+          "title": "Gate Name",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "gate_id",
+        "gate_name",
+        "passed",
+        "checked_records",
+        "failed_records"
+      ],
+      "title": "IntakeQualityGate",
+      "type": "object"
+    },
+    "JsonPatchOperation": {
+      "additionalProperties": false,
+      "description": "Single RFC 6902 JSON Patch operation.",
+      "properties": {
+        "from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "From"
+        },
+        "op": {
+          "$ref": "#/$defs/Rfc6902Op"
+        },
+        "path": {
+          "pattern": "^/.*",
+          "title": "Path",
+          "type": "string"
+        },
+        "value": {
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "op",
+        "path"
+      ],
+      "title": "JsonPatchOperation",
+      "type": "object"
+    },
+    "JsonStateArtifact": {
+      "additionalProperties": false,
+      "description": "C7: RFC 6902 state delta inspection artifact (e.g., LangGraph state mutation).",
+      "properties": {
+        "artifact_type": {
+          "const": "json_state",
+          "default": "json_state",
+          "title": "Artifact Type",
+          "type": "string"
+        },
+        "before_state": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Before State"
+        },
+        "changed_keys": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Changed Keys",
+          "type": "array"
+        },
+        "display_meta": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "title": "Display Meta",
+          "type": "object"
+        },
+        "patch_rfc6902": {
+          "items": {
+            "$ref": "#/$defs/JsonPatchOperation"
+          },
+          "minItems": 1,
+          "title": "Patch Rfc6902",
+          "type": "array"
+        },
+        "state_scope": {
+          "minLength": 1,
+          "title": "State Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state_scope",
+        "patch_rfc6902",
+        "changed_keys"
+      ],
+      "title": "JsonStateArtifact",
+      "type": "object"
+    },
+    "KpiTone": {
+      "enum": [
+        "neutral",
+        "positive",
+        "warning",
+        "critical"
+      ],
+      "title": "KpiTone",
+      "type": "string"
+    },
+    "LensHint": {
+      "enum": [
+        "business",
+        "developer",
+        "both"
+      ],
+      "title": "LensHint",
+      "type": "string"
+    },
+    "MetricCompareArtifact": {
+      "additionalProperties": false,
+      "description": "C7: Baseline vs current metric comparison with decimal_str and engine telemetry.",
+      "properties": {
+        "artifact_type": {
+          "const": "metric_compare",
+          "default": "metric_compare",
+          "title": "Artifact Type",
+          "type": "string"
+        },
+        "baseline": {
+          "$ref": "#/$defs/MetricPoint"
+        },
+        "chart_hint": {
+          "$ref": "#/$defs/ChartHint"
+        },
+        "comparison_title": {
+          "minLength": 1,
+          "title": "Comparison Title",
+          "type": "string"
+        },
+        "current": {
+          "$ref": "#/$defs/MetricPoint"
+        },
+        "delta_badge": {
+          "minLength": 1,
+          "title": "Delta Badge",
+          "type": "string"
+        },
+        "display_meta": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "title": "Display Meta",
+          "type": "object"
+        },
+        "engine_telemetry": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EngineTelemetry"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "unit": {
+          "minLength": 1,
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "comparison_title",
+        "unit",
+        "baseline",
+        "current",
+        "delta_badge",
+        "chart_hint"
+      ],
+      "title": "MetricCompareArtifact",
+      "type": "object"
+    },
+    "MetricPoint": {
+      "additionalProperties": false,
+      "description": "Single baseline or current metric measurement with strict value_type enforcement.",
+      "properties": {
+        "label": {
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Value"
+        },
+        "value_type": {
+          "$ref": "#/$defs/MetricValueType"
+        }
+      },
+      "required": [
+        "label",
+        "value",
+        "value_type"
+      ],
+      "title": "MetricPoint",
+      "type": "object"
+    },
+    "MetricValueType": {
+      "enum": [
+        "decimal_str",
+        "float",
+        "integer"
+      ],
+      "title": "MetricValueType",
+      "type": "string"
+    },
+    "NodeKind": {
+      "description": "Reserved strictly for TopologyNode.kind (never used as an artifact discriminator).",
+      "enum": [
+        "source",
+        "transform",
+        "agent",
+        "guardrail",
+        "hitl",
+        "sink"
+      ],
+      "title": "NodeKind",
+      "type": "string"
+    },
+    "OperatorHighlight": {
+      "additionalProperties": false,
+      "description": "Line-range operator highlight for SQL/Spark EXPLAIN/tool payloads.",
+      "properties": {
+        "line_end": {
+          "minimum": 1,
+          "title": "Line End",
+          "type": "integer"
+        },
+        "line_start": {
+          "minimum": 1,
+          "title": "Line Start",
+          "type": "integer"
+        },
+        "note": {
+          "minLength": 1,
+          "title": "Note",
+          "type": "string"
+        },
+        "operator": {
+          "minLength": 1,
+          "title": "Operator",
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/CheckSeverity",
+          "default": "info"
+        }
+      },
+      "required": [
+        "line_start",
+        "line_end",
+        "operator",
+        "note"
+      ],
+      "title": "OperatorHighlight",
+      "type": "object"
+    },
+    "OriginManifestPayload": {
+      "additionalProperties": false,
+      "description": "CustomEvent.value for name='glassbox.origin.manifest'.",
+      "properties": {
+        "artifact_id": {
+          "minLength": 1,
+          "title": "Artifact Id",
+          "type": "string"
+        },
+        "event_name": {
+          "const": "glassbox.origin.manifest",
+          "default": "glassbox.origin.manifest",
+          "title": "Event Name",
+          "type": "string"
+        },
+        "manifest": {
+          "$ref": "#/$defs/SourceManifestArtifact"
+        }
+      },
+      "required": [
+        "artifact_id",
+        "manifest"
+      ],
+      "title": "OriginManifestPayload",
+      "type": "object"
+    },
+    "ParityChecksum": {
+      "additionalProperties": false,
+      "description": "Reference vs candidate SHA-256 parity receipt for C6 TableDeltaArtifact.",
+      "properties": {
+        "candidate_sha256": {
+          "title": "Candidate Sha256",
+          "type": "string"
+        },
+        "matched": {
+          "title": "Matched",
+          "type": "boolean"
+        },
+        "reference_sha256": {
+          "title": "Reference Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reference_sha256",
+        "candidate_sha256",
+        "matched"
+      ],
+      "title": "ParityChecksum",
+      "type": "object"
+    },
+    "PipelineMode": {
+      "enum": [
+        "agentic",
+        "etl",
+        "hybrid"
+      ],
+      "title": "PipelineMode",
+      "type": "string"
+    },
+    "PrepEnrichmentStep": {
+      "additionalProperties": false,
+      "description": "Single preprocessing or enrichment step in Stage 0 provenance.",
+      "properties": {
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "record_count_out": {
+          "anyOf": [
+            {
+              "ge": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Record Count Out"
+        },
+        "step_id": {
+          "minLength": 1,
+          "title": "Step Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step_id",
+        "name",
+        "description"
+      ],
+      "title": "PrepEnrichmentStep",
+      "type": "object"
+    },
+    "ProvenanceFinding": {
+      "additionalProperties": false,
+      "description": "Extracted clinical or policy finding with polarity and character-offset citations.",
+      "properties": {
+        "citations": {
+          "items": {
+            "$ref": "#/$defs/TextCitation"
+          },
+          "title": "Citations",
+          "type": "array"
+        },
+        "claim": {
+          "minLength": 1,
+          "title": "Claim",
+          "type": "string"
+        },
+        "finding_id": {
+          "minLength": 1,
+          "title": "Finding Id",
+          "type": "string"
+        },
+        "polarity": {
+          "$ref": "#/$defs/FindingPolarity"
+        }
+      },
+      "required": [
+        "finding_id",
+        "claim",
+        "polarity"
+      ],
+      "title": "ProvenanceFinding",
+      "type": "object"
+    },
+    "RawEntitySnapshot": {
+      "additionalProperties": false,
+      "description": "Bounded Stage 0 entity sample (<= 25 sample_rows).",
+      "properties": {
+        "columns": {
+          "items": {
+            "$ref": "#/$defs/TableColumnSchema"
+          },
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "lineage_key_field": {
+          "minLength": 1,
+          "title": "Lineage Key Field",
+          "type": "string"
+        },
+        "primary_key": {
+          "minLength": 1,
+          "title": "Primary Key",
+          "type": "string"
+        },
+        "sample_rows": {
+          "items": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object"
+          },
+          "maxItems": 25,
+          "title": "Sample Rows",
+          "type": "array"
+        },
+        "table_name": {
+          "minLength": 1,
+          "title": "Table Name",
+          "type": "string"
+        },
+        "total_rows": {
+          "minimum": 0,
+          "title": "Total Rows",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "table_name",
+        "primary_key",
+        "lineage_key_field",
+        "total_rows",
+        "columns"
+      ],
+      "title": "RawEntitySnapshot",
+      "type": "object"
+    },
+    "Rfc6902Op": {
+      "enum": [
+        "add",
+        "remove",
+        "replace",
+        "move",
+        "copy",
+        "test"
+      ],
+      "title": "Rfc6902Op",
+      "type": "string"
+    },
+    "RichVisualArtifact": {
+      "additionalProperties": false,
+      "description": "C7: Declarative Plotly JSON, GeoJSON, or Markdown visual specification.",
+      "properties": {
+        "artifact_type": {
+          "const": "rich_visual",
+          "default": "rich_visual",
+          "title": "Artifact Type",
+          "type": "string"
+        },
+        "caption": {
+          "minLength": 1,
+          "title": "Caption",
+          "type": "string"
+        },
+        "display_meta": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "title": "Display Meta",
+          "type": "object"
+        },
+        "renderer": {
+          "$ref": "#/$defs/VisualRenderer"
+        },
+        "spec": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Spec"
+        },
+        "summary_kpis": {
+          "items": {
+            "$ref": "#/$defs/SummaryKpi"
+          },
+          "title": "Summary Kpis",
+          "type": "array"
+        }
+      },
+      "required": [
+        "renderer",
+        "spec",
+        "caption"
+      ],
+      "title": "RichVisualArtifact",
+      "type": "object"
+    },
+    "RuleCategory": {
+      "enum": [
+        "phi_safety",
+        "sql_ast",
+        "rls_policy",
+        "dqd",
+        "clinical_policy",
+        "parity"
+      ],
+      "title": "RuleCategory",
+      "type": "string"
+    },
+    "SnapshotSide": {
+      "enum": [
+        "before",
+        "after"
+      ],
+      "title": "SnapshotSide",
+      "type": "string"
+    },
+    "SourceDocument": {
+      "additionalProperties": false,
+      "description": "Scrubbed source document with SHA-256 hash and optional inline text.",
+      "properties": {
+        "author_role": {
+          "minLength": 1,
+          "title": "Author Role",
+          "type": "string"
+        },
+        "authored_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Authored At"
+        },
+        "doc_id": {
+          "minLength": 1,
+          "title": "Doc Id",
+          "type": "string"
+        },
+        "phi_scrub_version": {
+          "minLength": 1,
+          "title": "Phi Scrub Version",
+          "type": "string"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        },
+        "text_sha256": {
+          "title": "Text Sha256",
+          "type": "string"
+        },
+        "title": {
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc_id",
+        "author_role",
+        "title",
+        "text_sha256",
+        "phi_scrub_version"
+      ],
+      "title": "SourceDocument",
+      "type": "object"
+    },
+    "SourceManifestArtifact": {
+      "additionalProperties": false,
+      "description": "C3: Stage 0 origin provenance, quality gates, and bounded raw snapshots.",
+      "properties": {
+        "artifact_type": {
+          "const": "source_manifest",
+          "default": "source_manifest",
+          "title": "Artifact Type",
+          "type": "string"
+        },
+        "base_generator": {
+          "$ref": "#/$defs/BaseGeneratorSpec"
+        },
+        "display_meta": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "title": "Display Meta",
+          "type": "object"
+        },
+        "intake_quality_gates": {
+          "items": {
+            "$ref": "#/$defs/IntakeQualityGate"
+          },
+          "title": "Intake Quality Gates",
+          "type": "array"
+        },
+        "policy_corpus_refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Policy Corpus Refs",
+          "type": "array"
+        },
+        "prep_enrichment_chain": {
+          "items": {
+            "$ref": "#/$defs/PrepEnrichmentStep"
+          },
+          "title": "Prep Enrichment Chain",
+          "type": "array"
+        },
+        "raw_entity_snapshots": {
+          "items": {
+            "$ref": "#/$defs/RawEntitySnapshot"
+          },
+          "title": "Raw Entity Snapshots",
+          "type": "array"
+        },
+        "zero_phi_attestation": {
+          "$ref": "#/$defs/ZeroPhiAttestation"
+        }
+      },
+      "required": [
+        "zero_phi_attestation",
+        "base_generator"
+      ],
+      "title": "SourceManifestArtifact",
+      "type": "object"
+    },
+    "StageType": {
+      "enum": [
+        "origin",
+        "bronze",
+        "silver",
+        "gold",
+        "agent",
+        "guardrail",
+        "hitl",
+        "serving"
+      ],
+      "title": "StageType",
+      "type": "string"
+    },
+    "SummaryKpi": {
+      "additionalProperties": false,
+      "description": "KPI summary chip paired with a C7 RichVisualArtifact.",
+      "properties": {
+        "label": {
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "tone": {
+          "$ref": "#/$defs/KpiTone",
+          "default": "neutral"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "value": {
+          "minLength": 1,
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "title": "SummaryKpi",
+      "type": "object"
+    },
+    "SuppressedCell": {
+      "additionalProperties": false,
+      "description": "Small-cell privacy suppression pointer (<10 (Suppressed)).",
+      "properties": {
+        "column": {
+          "minLength": 1,
+          "title": "Column",
+          "type": "string"
+        },
+        "display_value": {
+          "const": "<10 (Suppressed)",
+          "default": "<10 (Suppressed)",
+          "title": "Display Value",
+          "type": "string"
+        },
+        "policy_code": {
+          "minLength": 1,
+          "title": "Policy Code",
+          "type": "string"
+        },
+        "row_index": {
+          "minimum": 0,
+          "title": "Row Index",
+          "type": "integer"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/SnapshotSide",
+          "default": "after"
+        }
+      },
+      "required": [
+        "row_index",
+        "column",
+        "policy_code"
+      ],
+      "title": "SuppressedCell",
+      "type": "object"
+    },
+    "TableColumnSchema": {
+      "additionalProperties": false,
+      "description": "Column metadata shared across C3 raw entity snapshots and C6 table deltas.",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "nullable": {
+          "default": false,
+          "title": "Nullable",
+          "type": "boolean"
+        },
+        "value_type": {
+          "$ref": "#/$defs/ColumnValueType"
+        }
+      },
+      "required": [
+        "name",
+        "value_type"
+      ],
+      "title": "TableColumnSchema",
+      "type": "object"
+    },
+    "TableDeltaArtifact": {
+      "additionalProperties": false,
+      "description": "C6: Before/after table parity delta with strict decimal_str and small-cell suppression.",
+      "properties": {
+        "after": {
+          "$ref": "#/$defs/TableSnapshot"
+        },
+        "artifact_type": {
+          "const": "table_delta",
+          "default": "table_delta",
+          "title": "Artifact Type",
+          "type": "string"
+        },
+        "before": {
+          "$ref": "#/$defs/TableSnapshot"
+        },
+        "diff_highlights": {
+          "items": {
+            "$ref": "#/$defs/DiffHighlight"
+          },
+          "title": "Diff Highlights",
+          "type": "array"
+        },
+        "display_meta": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "title": "Display Meta",
+          "type": "object"
+        },
+        "parity_checksum": {
+          "$ref": "#/$defs/ParityChecksum"
+        },
+        "suppressed_cells": {
+          "items": {
+            "$ref": "#/$defs/SuppressedCell"
+          },
+          "title": "Suppressed Cells",
+          "type": "array"
+        },
+        "table_name": {
+          "minLength": 1,
+          "title": "Table Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "table_name",
+        "before",
+        "after",
+        "parity_checksum"
+      ],
+      "title": "TableDeltaArtifact",
+      "type": "object"
+    },
+    "TableSnapshot": {
+      "additionalProperties": false,
+      "description": "Before/after table statistics, columns (never shadowing BaseModel.schema), and <=25 rows.",
+      "properties": {
+        "columns": {
+          "items": {
+            "$ref": "#/$defs/TableColumnSchema"
+          },
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "label": {
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "null_rate": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Null Rate",
+          "type": "number"
+        },
+        "row_count": {
+          "minimum": 0,
+          "title": "Row Count",
+          "type": "integer"
+        },
+        "sample_rows": {
+          "items": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object"
+          },
+          "maxItems": 25,
+          "title": "Sample Rows",
+          "type": "array"
+        }
+      },
+      "required": [
+        "label",
+        "row_count",
+        "null_rate",
+        "columns"
+      ],
+      "title": "TableSnapshot",
+      "type": "object"
+    },
+    "TelemetryPointers": {
+      "additionalProperties": false,
+      "description": "Read-only observability pointers attached inside C1 GlassboxMetadata.",
+      "properties": {
+        "deep_links": {
+          "$ref": "#/$defs/DeepLinks"
+        },
+        "gen_ai_operation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gen Ai Operation"
+        },
+        "latency_ms": {
+          "anyOf": [
+            {
+              "ge": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latency Ms"
+        },
+        "mlflow_trace_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mlflow Trace Id"
+        },
+        "otel_span_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Otel Span Id"
+        },
+        "otel_trace_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Otel Trace Id"
+        },
+        "token_usage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TokenUsage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "TelemetryPointers",
+      "type": "object"
+    },
+    "TextCitation": {
+      "additionalProperties": false,
+      "description": "Character-offset citation grounding a claim inside a SourceDocument.",
+      "properties": {
+        "char_end": {
+          "exclusiveMinimum": 0,
+          "title": "Char End",
+          "type": "integer"
+        },
+        "char_start": {
+          "minimum": 0,
+          "title": "Char Start",
+          "type": "integer"
+        },
+        "doc_id": {
+          "minLength": 1,
+          "title": "Doc Id",
+          "type": "string"
+        },
+        "excerpt": {
+          "minLength": 1,
+          "title": "Excerpt",
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc_id",
+        "char_start",
+        "char_end",
+        "excerpt"
+      ],
+      "title": "TextCitation",
+      "type": "object"
+    },
+    "TextProvenanceArtifact": {
+      "additionalProperties": false,
+      "description": "C4: Multi-author text grounding with SHA-256 + character-offset verification.",
+      "properties": {
+        "artifact_type": {
+          "const": "text_provenance",
+          "default": "text_provenance",
+          "title": "Artifact Type",
+          "type": "string"
+        },
+        "deterministic_rule_eval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DeterministicRuleEval"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "display_meta": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "title": "Display Meta",
+          "type": "object"
+        },
+        "findings": {
+          "items": {
+            "$ref": "#/$defs/ProvenanceFinding"
+          },
+          "minItems": 1,
+          "title": "Findings",
+          "type": "array"
+        },
+        "grounding_verified": {
+          "title": "Grounding Verified",
+          "type": "boolean"
+        },
+        "source_docs": {
+          "items": {
+            "$ref": "#/$defs/SourceDocument"
+          },
+          "minItems": 1,
+          "title": "Source Docs",
+          "type": "array"
+        }
+      },
+      "required": [
+        "source_docs",
+        "findings",
+        "grounding_verified"
+      ],
+      "title": "TextProvenanceArtifact",
+      "type": "object"
+    },
+    "TokenUsage": {
+      "additionalProperties": false,
+      "description": "LLM token accounting for a single span or step.",
+      "properties": {
+        "completion_tokens": {
+          "minimum": 0,
+          "title": "Completion Tokens",
+          "type": "integer"
+        },
+        "prompt_tokens": {
+          "minimum": 0,
+          "title": "Prompt Tokens",
+          "type": "integer"
+        },
+        "total_tokens": {
+          "minimum": 0,
+          "title": "Total Tokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "prompt_tokens",
+        "completion_tokens",
+        "total_tokens"
+      ],
+      "title": "TokenUsage",
+      "type": "object"
+    },
+    "TopologyDeclaredPayload": {
+      "additionalProperties": false,
+      "description": "CustomEvent.value for name='glassbox.topology.declared'.",
+      "properties": {
+        "event_name": {
+          "const": "glassbox.topology.declared",
+          "default": "glassbox.topology.declared",
+          "title": "Event Name",
+          "type": "string"
+        },
+        "topology": {
+          "$ref": "#/$defs/TopologySpec"
+        }
+      },
+      "required": [
+        "topology"
+      ],
+      "title": "TopologyDeclaredPayload",
+      "type": "object"
+    },
+    "TopologyEdge": {
+      "additionalProperties": false,
+      "description": "Directed edge (acyclic or cyclic) inside C2 TopologySpec.",
+      "properties": {
+        "condition": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Condition"
+        },
+        "edge_id": {
+          "minLength": 1,
+          "title": "Edge Id",
+          "type": "string"
+        },
+        "is_cyclic": {
+          "default": false,
+          "title": "Is Cyclic",
+          "type": "boolean"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "minLength": 1,
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "edge_id",
+        "source",
+        "target"
+      ],
+      "title": "TopologyEdge",
+      "type": "object"
+    },
+    "TopologyNode": {
+      "additionalProperties": false,
+      "description": "Single node inside C2 TopologySpec.",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "display_meta": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "title": "Display Meta",
+          "type": "object"
+        },
+        "kind": {
+          "$ref": "#/$defs/NodeKind"
+        },
+        "label": {
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "node_id": {
+          "minLength": 1,
+          "title": "Node Id",
+          "type": "string"
+        },
+        "stage": {
+          "$ref": "#/$defs/StageType"
+        }
+      },
+      "required": [
+        "node_id",
+        "label",
+        "kind",
+        "stage"
+      ],
+      "title": "TopologyNode",
+      "type": "object"
+    },
+    "TopologySpec": {
+      "additionalProperties": false,
+      "description": "C2: Pipeline topology graph declared at trace start.",
+      "properties": {
+        "declares_synthetic_origin": {
+          "default": true,
+          "title": "Declares Synthetic Origin",
+          "type": "boolean"
+        },
+        "edges": {
+          "items": {
+            "$ref": "#/$defs/TopologyEdge"
+          },
+          "title": "Edges",
+          "type": "array"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/TopologyNode"
+          },
+          "minItems": 1,
+          "title": "Nodes",
+          "type": "array"
+        },
+        "pipeline_mode": {
+          "$ref": "#/$defs/PipelineMode"
+        },
+        "topology_id": {
+          "minLength": 1,
+          "title": "Topology Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "topology_id",
+        "pipeline_mode",
+        "nodes"
+      ],
+      "title": "TopologySpec",
+      "type": "object"
+    },
+    "TraceBundleReceipt": {
+      "additionalProperties": false,
+      "description": "C8: Validation receipt produced when auditing a .gbx.ndjson trace bundle.",
+      "properties": {
+        "artifact_types_present": {
+          "items": {
+            "$ref": "#/$defs/ArtifactType"
+          },
+          "title": "Artifact Types Present",
+          "type": "array"
+        },
+        "byte_size": {
+          "minimum": 0,
+          "title": "Byte Size",
+          "type": "integer"
+        },
+        "event_count": {
+          "minimum": 1,
+          "title": "Event Count",
+          "type": "integer"
+        },
+        "is_synthetic_verified": {
+          "title": "Is Synthetic Verified",
+          "type": "boolean"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "schema_version": {
+          "const": "glassbox.v1.1",
+          "default": "glassbox.v1.1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        },
+        "trace_path": {
+          "minLength": 1,
+          "title": "Trace Path",
+          "type": "string"
+        },
+        "validated_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Validated At"
+        },
+        "within_2mb_budget": {
+          "title": "Within 2Mb Budget",
+          "type": "boolean"
+        },
+        "zero_host_path_leaks": {
+          "title": "Zero Host Path Leaks",
+          "type": "boolean"
+        },
+        "zero_secret_violations": {
+          "title": "Zero Secret Violations",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "trace_path",
+        "event_count",
+        "byte_size",
+        "within_2mb_budget",
+        "is_synthetic_verified",
+        "zero_secret_violations",
+        "zero_host_path_leaks",
+        "passed"
+      ],
+      "title": "TraceBundleReceipt",
+      "type": "object"
+    },
+    "VisualRenderer": {
+      "enum": [
+        "plotly_json",
+        "geojson_map",
+        "markdown_table"
+      ],
+      "title": "VisualRenderer",
+      "type": "string"
+    },
+    "ZeroPhiAttestation": {
+      "additionalProperties": false,
+      "description": "Synthetic provenance attestation (is_synthetic is bool so M1 can test False rejection).",
+      "properties": {
+        "badge_label": {
+          "minLength": 1,
+          "title": "Badge Label",
+          "type": "string"
+        },
+        "is_synthetic": {
+          "title": "Is Synthetic",
+          "type": "boolean"
+        },
+        "verified_by": {
+          "minLength": 1,
+          "title": "Verified By",
+          "type": "string"
+        }
+      },
+      "required": [
+        "is_synthetic",
+        "verified_by",
+        "badge_label"
+      ],
+      "title": "ZeroPhiAttestation",
+      "type": "object"
+    }
+  },
+  "$id": "https://glassbox-flow.local/schemas/glassbox.v1.1.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Root serialization catalog pulling every exported C1-C8 type into $defs.",
+  "properties": {
+    "artifact": {
+      "discriminator": {
+        "mapping": {
+          "code_gate": "#/$defs/CodeGateArtifact",
+          "hitl_decision": "#/$defs/HitlDecisionArtifact",
+          "json_state": "#/$defs/JsonStateArtifact",
+          "metric_compare": "#/$defs/MetricCompareArtifact",
+          "rich_visual": "#/$defs/RichVisualArtifact",
+          "source_manifest": "#/$defs/SourceManifestArtifact",
+          "table_delta": "#/$defs/TableDeltaArtifact",
+          "text_provenance": "#/$defs/TextProvenanceArtifact"
+        },
+        "propertyName": "artifact_type"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SourceManifestArtifact"
+        },
+        {
+          "$ref": "#/$defs/TextProvenanceArtifact"
+        },
+        {
+          "$ref": "#/$defs/CodeGateArtifact"
+        },
+        {
+          "$ref": "#/$defs/HitlDecisionArtifact"
+        },
+        {
+          "$ref": "#/$defs/TableDeltaArtifact"
+        },
+        {
+          "$ref": "#/$defs/MetricCompareArtifact"
+        },
+        {
+          "$ref": "#/$defs/JsonStateArtifact"
+        },
+        {
+          "$ref": "#/$defs/RichVisualArtifact"
+        }
+      ],
+      "title": "Artifact"
+    },
+    "artifact_emitted": {
+      "$ref": "#/$defs/ArtifactEmittedPayload"
+    },
+    "custom_event_payload": {
+      "discriminator": {
+        "mapping": {
+          "glassbox.artifact.emitted": "#/$defs/ArtifactEmittedPayload",
+          "glassbox.edge.traversed": "#/$defs/EdgeTraversedPayload",
+          "glassbox.guardrail.evaluated": "#/$defs/GuardrailEvaluatedPayload",
+          "glassbox.origin.manifest": "#/$defs/OriginManifestPayload",
+          "glassbox.topology.declared": "#/$defs/TopologyDeclaredPayload"
+        },
+        "propertyName": "event_name"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/TopologyDeclaredPayload"
+        },
+        {
+          "$ref": "#/$defs/OriginManifestPayload"
+        },
+        {
+          "$ref": "#/$defs/EdgeTraversedPayload"
+        },
+        {
+          "$ref": "#/$defs/GuardrailEvaluatedPayload"
+        },
+        {
+          "$ref": "#/$defs/ArtifactEmittedPayload"
+        }
+      ],
+      "title": "Custom Event Payload"
+    },
+    "edge_traversed": {
+      "$ref": "#/$defs/EdgeTraversedPayload"
+    },
+    "event_name": {
+      "$ref": "#/$defs/GlassboxEventName"
+    },
+    "guardrail_evaluated": {
+      "$ref": "#/$defs/GuardrailEvaluatedPayload"
+    },
+    "metadata": {
+      "$ref": "#/$defs/GlassboxMetadata"
+    },
+    "origin_manifest": {
+      "$ref": "#/$defs/OriginManifestPayload"
+    },
+    "receipt": {
+      "$ref": "#/$defs/TraceBundleReceipt"
+    },
+    "runtime_config": {
+      "$ref": "#/$defs/GlassboxRuntimeConfig"
+    },
+    "topology": {
+      "$ref": "#/$defs/TopologySpec"
+    },
+    "topology_declared": {
+      "$ref": "#/$defs/TopologyDeclaredPayload"
+    }
+  },
+  "required": [
+    "metadata",
+    "topology",
+    "artifact",
+    "topology_declared",
+    "origin_manifest",
+    "edge_traversed",
+    "guardrail_evaluated",
+    "artifact_emitted",
+    "custom_event_payload",
+    "event_name",
+    "receipt",
+    "runtime_config"
+  ],
+  "title": "GlassboxContractCatalog",
+  "type": "object"
+}

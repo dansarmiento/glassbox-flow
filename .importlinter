@@ -1,0 +1,35 @@
+[importlinter]
+root_package = src
+
+[importlinter:contract:contracts_zero_internal_imports]
+name = Contracts leaf has zero internal src imports
+type = forbidden
+source_modules =
+    src.contracts
+forbidden_modules =
+    src.config
+    src.sdk
+    src.adapters
+    src.server
+    src.cli
+
+[importlinter:contract:layered_architecture]
+name = Strict layered dependency direction
+type = layers
+layers =
+    src.cli
+    src.server
+    src.adapters
+    src.sdk
+    src.config
+    src.contracts
+
+[importlinter:contract:sdk_isolated_from_server_and_adapters]
+name = SDK isolated from server, adapters, and CLI
+type = forbidden
+source_modules =
+    src.sdk
+forbidden_modules =
+    src.server
+    src.adapters
+    src.cli
