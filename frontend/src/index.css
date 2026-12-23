@@ -1,0 +1,59 @@
+@import "@xyflow/react/dist/style.css" layer(base);
+@import "@fontsource-variable/inter";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+@import "@fontsource/jetbrains-mono/600.css";
+@import "tailwindcss";
+
+@theme {
+  --color-gb-canvas: #090d14;
+  --color-gb-surface: #111827;
+  --color-gb-elevated: #1a2234;
+  --color-gb-border: #243047;
+  --color-gb-cyan: #22d3ee;
+  --color-gb-emerald: #10b981;
+  --color-gb-amber: #f59e0b;
+  --color-gb-crimson: #ef4444;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: #090d14;
+    color: #f1f5f9;
+    font-family: var(--font-sans);
+    overflow-x: hidden;
+  }
+
+  .react-flow {
+    background-color: #090d14;
+  }
+
+  .react-flow__node {
+    padding: 0;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    pointer-events: all;
+  }
+
+  .react-flow__attribution {
+    display: none;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
