@@ -1,0 +1,72 @@
+name: Deploy GitHub Pages
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    name: Build and Deploy Static Replay
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install locked Python environment
+        run: uv sync --locked
+
+      - name: Build frontend bundle
+        run: cd frontend && npm ci && npm run build
+
+      - name: Generate Lakehouse showcase trace
+        run: uv run python -m examples.lakehouse_pilot.pilot_runner --out /tmp/lakehouse_showcase.gbx.ndjson --json
+
+      - name: Export multi-scenario static replay bundle
+        run: >-
+          uv run glassbox export
+          fixtures/prior_auth_golden.gbx.ndjson
+          fixtures/lakehouse_golden.gbx.ndjson
+          /tmp/lakehouse_showcase.gbx.ndjson
+          --out _site
+          --title "glassbox-flow — Interactive Replay"
+          --force
+          --json
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

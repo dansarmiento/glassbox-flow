@@ -118,10 +118,19 @@ export function HeaderBar(): ReactElement {
             >
               {manifest?.traces.map((entry) => (
                 <option key={entry.id} value={entry.id} className="bg-[#111827] text-slate-100">
-                  {entry.title}
+                  {`${entry.title} · ${entry.pipeline_mode}`}
                 </option>
               )) ?? <option value="">Loading traces...</option>}
             </select>
+            {sessionMode === "export" && (
+              <span
+                data-testid="static-export-badge"
+                title="Self-contained offline static bundle (no live backend)"
+                className="inline-flex h-7 items-center rounded border border-[#22D3EE]/35 bg-[#1A2234] px-2 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-300 shrink-0 whitespace-nowrap"
+              >
+                STATIC EXPORT
+              </span>
+            )}
           </>
         )}
 

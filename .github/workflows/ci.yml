@@ -1,0 +1,401 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-gates:
+    name: Python Gates
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install locked Python environment
+        run: uv sync --locked
+
+      - name: Ruff lint
+        run: uv run ruff check src examples scripts tests .agents/hooks
+
+      - name: Ruff format check
+        run: uv run ruff format --check src examples scripts tests .agents/hooks
+
+      - name: Typecheck (core, scripts, tests, hooks)
+        run: uv run basedpyright
+
+      - name: Typecheck (examples)
+        run: uv run basedpyright examples
+
+      - name: Import-linter architectural fences
+        run: uv run lint-imports
+
+      - name: Verify Python -> TypeScript contract parity
+        run: uv run python scripts/export_ts_contracts.py --check
+
+      - name: Verify Zero-JVM invariant
+        run: |
+          uv run python - <<'PY'
+          from __future__ import annotations
+
+          import importlib.metadata
+          import importlib.util
+          import pathlib
+          import re
+          import tomllib
+
+          forbidden_pkgs = {"pyspark", "delta-spark", "py4j"}
+          forbidden_mods = ("pyspark", "delta", "delta_spark", "py4j")
+          violations: list[str] = []
+
+          def norm(raw: str) -> str:
+              base = re.split(r"[<>=!~;\[\s@]", raw.strip(), maxsplit=1)[0]
+              return re.sub(r"[-_.]+", "-", base).lower()
+
+          pyproject = tomllib.loads(pathlib.Path("pyproject.toml").read_text(encoding="utf-8"))
+          dep_lists: list[tuple[str, list[str]]] = [
+              ("build-system.requires", pyproject.get("build-system", {}).get("requires", [])),
+              ("project.dependencies", pyproject.get("project", {}).get("dependencies", [])),
+          ]
+          for group, items in pyproject.get("project", {}).get("optional-dependencies", {}).items():
+              dep_lists.append((f"project.optional-dependencies.{group}", items))
+          for group, items in pyproject.get("dependency-groups", {}).items():
+              dep_lists.append((f"dependency-groups.{group}", items))
+
+          for source, items in dep_lists:
+              for entry in items:
+                  if isinstance(entry, str) and norm(entry) in forbidden_pkgs:
+                      violations.append(f"pyproject.toml [{source}] declares forbidden JVM package: {entry}")
+
+          lock = tomllib.loads(pathlib.Path("uv.lock").read_text(encoding="utf-8"))
+          for pkg in lock.get("package", []):
+              name = str(pkg.get("name", ""))
+              if norm(name) in forbidden_pkgs:
+                  violations.append(f"uv.lock resolves forbidden JVM package: {name}")
+
+          for mod in forbidden_mods:
+              if importlib.util.find_spec(mod) is not None:
+                  violations.append(f"importlib.util.find_spec({mod!r}) unexpectedly resolved")
+
+          for dist in importlib.metadata.distributions():
+              dist_name = dist.metadata.get("Name", "")
+              if dist_name and norm(dist_name) in forbidden_pkgs:
+                  violations.append(f"Installed distribution violates Zero-JVM law: {dist_name}")
+
+          if violations:
+              for item in violations:
+                  print(f"ZERO-JVM VIOLATION: {item}")
+              raise SystemExit(1)
+
+          print("Zero-JVM check passed (pyproject.toml, uv.lock, find_spec, distributions).")
+          PY
+
+      - name: Public hygiene & zero-XSS scan
+        run: |
+          uv run python - <<'PY'
+          from __future__ import annotations
+
+          import pathlib
+          import re
+
+          text_exts = {
+              ".py",
+              ".ts",
+              ".tsx",
+              ".js",
+              ".jsx",
+              ".json",
+              ".yml",
+              ".yaml",
+              ".md",
+              ".css",
+              ".html",
+              ".toml",
+          }
+
+          # Construct leak and XSS detectors dynamically so this workflow never self-matches.
+          host_home_prefix = "/" + "Users" + "/"
+          leak_patterns: tuple[tuple[str, re.Pattern[str]], ...] = (
+              (
+                  "macOS host user path",
+                  re.compile(r"(?<![A-Za-z0-9])" + re.escape(host_home_prefix) + r"[A-Za-z0-9._-]+"),
+              ),
+              ("Databricks PAT", re.compile(r"\bda" + r"pi[A-Fa-f0-9]{16,}\b")),
+              ("Bearer token", re.compile(r"\bbear" + r"er\s+[A-Za-z0-9._~+/=-]{16,}", re.IGNORECASE)),
+              (
+                  "JWT credential",
+                  re.compile(
+                      r"\be" + r"yJ[A-Za-z0-9_\-]{10,}\."
+                      + r"eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\b"
+                  ),
+              ),
+              (
+                  "basic-auth URL credential",
+                  re.compile(
+                      r"\b[A-Za-z][A-Za-z0-9+.-]*:"
+                      + r"//[^\s/@:'\"`]*:[^\s/@'\"`]+@[^\s/'\"`]+"
+                  ),
+              ),
+          )
+          email_re = re.compile(r"[A-Za-z0-9._%+-]+" + r"@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+          allowed_email_domains = {"example.com", "example.org", "synthetic.local"}
+          xss_token = "dangerously" + "SetInnerHTML"
+
+          banned_port_url_re = re.compile(
+              r"(?:https?://)?(?:127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\]):(?:5000|5432|6006|18080|8080)(?![0-9])"
+              r"|https?://[^\s/'\"]+:(?:5000|5432|6006|18080|8080)(?![0-9])",
+              re.IGNORECASE,
+          )
+          banned_port_excluded_files = {
+              "frontend/src/store/telemetryLinks.ts",
+              "src/config.py",
+              "src/contracts/schemas.py",
+          }
+
+          def iter_text_files(targets: tuple[str, ...], *, required: set[str]) -> list[pathlib.Path]:
+              collected: list[pathlib.Path] = []
+              for raw in targets:
+                  path = pathlib.Path(raw)
+                  if not path.exists():
+                      if raw in required:
+                          raise SystemExit(f"Required scan target missing: {raw}")
+                      continue
+                  if path.is_file():
+                      collected.append(path)
+                      continue
+                  for candidate in sorted(path.rglob("*")):
+                      if not candidate.is_file():
+                          continue
+                      if "__pycache__" in candidate.parts or "node_modules" in candidate.parts:
+                          continue
+                      if candidate.suffix.lower() not in text_exts:
+                          continue
+                      collected.append(candidate)
+              return collected
+
+          violations: list[str] = []
+
+          hygiene_targets = (
+              "src",
+              "examples",
+              "frontend/src",
+              ".github",
+              "README.md",
+              "tests/m4",
+              "tests/e2e/test_m4_visual_craft.py",
+          )
+          hygiene_required = {"src", "examples", "frontend/src", ".github", "README.md"}
+
+          for file_path in iter_text_files(hygiene_targets, required=hygiene_required):
+              rel = file_path.as_posix()
+              content = file_path.read_text(encoding="utf-8")
+              for line_no, line in enumerate(content.splitlines(), start=1):
+                  for label, pattern in leak_patterns:
+                      if pattern.search(line):
+                          violations.append(f"{rel}:{line_no}: forbidden {label}")
+                  for email_match in email_re.finditer(line):
+                      domain = email_match.group(0).rsplit("@", 1)[1].lower()
+                      if domain not in allowed_email_domains:
+                          violations.append(f"{rel}:{line_no}: forbidden non-synthetic email domain ({domain})")
+                  if xss_token in line:
+                      violations.append(f"{rel}:{line_no}: forbidden React XSS sink")
+
+          prod_targets = ("src", "examples", "frontend/src")
+          for file_path in iter_text_files(prod_targets, required=set(prod_targets)):
+              rel = file_path.as_posix()
+              if rel in banned_port_excluded_files:
+                  continue
+              if "__tests__" in file_path.parts or ".test." in file_path.name or ".spec." in file_path.name:
+                  continue
+              content = file_path.read_text(encoding="utf-8")
+              for line_no, line in enumerate(content.splitlines(), start=1):
+                  stripped = line.lstrip()
+                  if (
+                      stripped.startswith("#")
+                      or stripped.startswith("//")
+                      or stripped.startswith("/*")
+                      or stripped.startswith("*")
+                      or "BANNED_LEGACY_PORTS" in line
+                  ):
+                      continue
+                  if banned_port_url_re.search(line):
+                      violations.append(f"{rel}:{line_no}: forbidden legacy port reference in executable code")
+
+          if violations:
+              for item in violations:
+                  print(f"HYGIENE VIOLATION: {item}")
+              raise SystemExit(1)
+
+          print("Public hygiene, banned-port, and zero-XSS scan passed.")
+          PY
+
+      - name: Run Python test suites (offline)
+        run: uv run pytest tests/contracts tests/m1 tests/m2 tests/m3 tests/m4 -m "not live"
+
+  frontend-gates:
+    name: Frontend Gates
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: TypeScript typecheck
+        working-directory: frontend
+        run: npm run typecheck
+
+      - name: Frontend unit tests (Vitest)
+        working-directory: frontend
+        run: npm run test
+
+      - name: Build frontend bundle
+        working-directory: frontend
+        run: npm run build
+
+      - name: Bundle size & Zero-CDN check
+        run: |
+          node - <<'JS'
+          const fs = require("node:fs");
+          const path = require("node:path");
+
+          const distDir = path.resolve("frontend/dist");
+          const indexHtml = path.join(distDir, "index.html");
+          const assetsDir = path.join(distDir, "assets");
+          const maxEntryBytes = 512 * 1024;
+          const forbiddenCdns = [
+            "fonts.googleapis.com",
+            "cdn.plot.ly",
+            "unpkg.com",
+            "jsdelivr.net",
+          ];
+
+          if (!fs.existsSync(indexHtml)) {
+            console.error("Missing frontend/dist/index.html");
+            process.exit(1);
+          }
+          if (!fs.existsSync(assetsDir)) {
+            console.error("Missing frontend/dist/assets directory");
+            process.exit(1);
+          }
+
+          const assetNames = fs.readdirSync(assetsDir).sort();
+          const entryChunks = assetNames.filter((name) => /^index-.*\.js$/.test(name));
+          if (entryChunks.length === 0) {
+            console.error("No index-*.js entry chunk found in frontend/dist/assets");
+            process.exit(1);
+          }
+
+          for (const chunk of entryChunks) {
+            const fullPath = path.join(assetsDir, chunk);
+            const sizeBytes = fs.statSync(fullPath).size;
+            const sizeKb = (sizeBytes / 1024).toFixed(1);
+            console.log(`Entry chunk ${chunk}: ${sizeKb} KiB (${sizeBytes} bytes)`);
+            if (sizeBytes >= maxEntryBytes) {
+              console.error(
+                `Entry chunk ${chunk} exceeds 512 KiB budget (${sizeBytes} >= ${maxEntryBytes} bytes)`
+              );
+              process.exit(1);
+            }
+          }
+
+          const scanTargets = [
+            indexHtml,
+            ...assetNames
+              .filter((name) => /\.(?:js|css|html|svg|json)$/i.test(name))
+              .map((name) => path.join(assetsDir, name)),
+          ];
+
+          const cdnViolations = [];
+          for (const target of scanTargets) {
+            const content = fs.readFileSync(target, "utf8");
+            for (const cdn of forbiddenCdns) {
+              if (content.includes(cdn)) {
+                cdnViolations.push(`${path.relative(process.cwd(), target)} references ${cdn}`);
+              }
+            }
+          }
+
+          if (cdnViolations.length > 0) {
+            for (const v of cdnViolations) {
+              console.error(`ZERO-CDN VIOLATION: ${v}`);
+            }
+            process.exit(1);
+          }
+
+          console.log("Bundle size (< 512 KiB entry chunk) and Zero-CDN checks passed.");
+          JS
+
+      - name: Upload frontend dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          retention-days: 1
+
+  e2e-chromium:
+    name: E2E Chromium
+    runs-on: ubuntu-latest
+    needs:
+      - python-gates
+      - frontend-gates
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download built frontend dist
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install locked Python environment
+        run: uv sync --locked
+
+      - name: Install Chromium for Playwright
+        run: uv run playwright install chromium --with-deps
+
+      - name: Run Playwright E2E suite (read-only baseline verification)
+        run: GLASSBOX_UPDATE_SCREENSHOTS=0 uv run pytest tests/e2e -v
+
+      - name: Verify zero dirty git diffs
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "Dirty git worktree detected after E2E suite:"
+            git status --short
+            exit 1
+          fi

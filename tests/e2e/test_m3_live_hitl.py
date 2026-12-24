@@ -36,6 +36,7 @@ from src.server import LiveRunHub, create_live_app  # noqa: E402
 FRONTEND_DIST: Final[Path] = REPO_ROOT / "frontend" / "dist"
 SCREENSHOT_DIR: Final[Path] = REPO_ROOT / "docs" / "screenshots" / "m3"
 VIEWPORTS: Final[tuple[tuple[int, int], ...]] = ((1440, 900), (1280, 720))
+_PNG_MAGIC: Final[bytes] = b"\x89PNG\r\n\x1a\n"
 
 _MACOS_HOME_PREFIX: Final[str] = "/" + "Users" + "/"
 _DOM_LEAK_RES: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
@@ -151,14 +152,37 @@ def _assert_zero_overflow_and_zero_leaks(page: Page) -> None:
         assert pattern.search(dom_snapshot) is None, f"DOM leaked {label} pattern."
 
 
-def _capture_verified_png(page: Page, filename: str) -> Path:
-    SCREENSHOT_DIR.mkdir(parents=True, exist_ok=True)
-    target = SCREENSHOT_DIR / filename
-    page.screenshot(path=str(target), full_page=False)
-    assert target.is_file() and target.stat().st_size > 10_000, (
-        f"Screenshot {filename} missing or unexpectedly small."
-    )
-    return target
+def _should_update_screenshots() -> bool:
+    return os.environ.get("GLASSBOX_UPDATE_SCREENSHOTS", "0").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+
+
+def _assert_valid_png(path: Path, *, label: str) -> None:
+    assert path.is_file(), f"{label} {path.name} is missing."
+    data = path.read_bytes()
+    assert len(data) > 10_000, f"{label} {path.name} is unexpectedly small ({len(data)} bytes)."
+    assert data.startswith(_PNG_MAGIC), f"{label} {path.name} has an invalid PNG magic header."
+
+
+def _capture_verified_png(page: Page, filename: str, capture_dir: Path) -> Path:
+    if _should_update_screenshots():
+        SCREENSHOT_DIR.mkdir(parents=True, exist_ok=True)
+        target = SCREENSHOT_DIR / filename
+        page.screenshot(path=str(target), full_page=False)
+        _assert_valid_png(target, label="Updated screenshot")
+        return target
+
+    capture_dir.mkdir(parents=True, exist_ok=True)
+    fresh = capture_dir / filename
+    page.screenshot(path=str(fresh), full_page=False)
+    _assert_valid_png(fresh, label="Captured screenshot")
+
+    baseline = SCREENSHOT_DIR / filename
+    _assert_valid_png(baseline, label="Committed baseline screenshot")
+    return fresh
 
 
 def _bind_live_socket() -> tuple[socket.socket, int]:
@@ -271,6 +295,7 @@ def test_m3_live_hitl_e2e_stream_pause_resume_and_export(
 ) -> None:
     """Verify live SSE stream, pulse animation, cyclic retry, HITL resume, PNGs, and export."""
     base_url, record_path = live_server_fixture
+    capture_dir = tmp_path / "m3_screenshots"
     captured_pngs: list[Path] = []
     last_run_id: str | None = None
 
@@ -366,7 +391,11 @@ def test_m3_live_hitl_e2e_stream_pause_resume_and_export(
             action_btn.scroll_into_view_if_needed()
             _assert_zero_overflow_and_zero_leaks(page)
             captured_pngs.append(
-                _capture_verified_png(page, f"m3_live_hitl_paused_{width}x{height}.png")
+                _capture_verified_png(
+                    page,
+                    f"m3_live_hitl_paused_{width}x{height}.png",
+                    capture_dir,
+                )
             )
 
             # Backward scrub disengages Follow Live; Jump to Live snaps back to paused HITL gate
@@ -399,7 +428,11 @@ def test_m3_live_hitl_e2e_stream_pause_resume_and_export(
             resolution_card.scroll_into_view_if_needed()
             _assert_zero_overflow_and_zero_leaks(page)
             captured_pngs.append(
-                _capture_verified_png(page, f"m3_live_hitl_resolved_{width}x{height}.png")
+                _capture_verified_png(
+                    page,
+                    f"m3_live_hitl_resolved_{width}x{height}.png",
+                    capture_dir,
+                )
             )
 
             # Verify Surgical Lock #3 in browser: scrubbing backward to the earlier paused HITL

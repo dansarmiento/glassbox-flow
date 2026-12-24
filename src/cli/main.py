@@ -28,7 +28,7 @@ def _resolve_version() -> str:
     try:
         return importlib.metadata.version("glassbox-flow")
     except importlib.metadata.PackageNotFoundError:
-        return "0.1.0"
+        return "1.0.0"
 
 
 def _version_callback(value: bool) -> None:

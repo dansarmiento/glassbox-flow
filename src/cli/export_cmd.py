@@ -1,15 +1,17 @@
-"""CLI `glassbox export` command producing a zero-backend static replay bundle (M2)."""
+"""CLI `glassbox export` command producing a zero-backend static replay bundle (M2/M4)."""
 
 from __future__ import annotations
 
+import html
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Final
 
 import typer
 from pydantic import ValidationError
@@ -21,7 +23,7 @@ from rich.table import Table
 from src.cli.validate_cmd import expand_trace_paths
 from src.config import load_runtime_config
 from src.contracts.schemas import SCHEMA_VERSION
-from src.sdk.scrubber import PhiSecretScrubber
+from src.sdk.scrubber import PhiSecretScrubber, ScrubViolationError
 from src.sdk.validator import TraceValidationReport
 from src.server.static_app import (
     PreparedTrace,
@@ -30,7 +32,9 @@ from src.server.static_app import (
     resolve_dist_dir,
 )
 
-__all__ = ["export_command"]
+__all__ = ["export_command", "stage_and_promote_export", "validate_export_title"]
+
+_MAX_TITLE_CHARS: Final[int] = 120
 
 
 def _scrub_text(raw: str, scrubber: PhiSecretScrubber) -> str:
@@ -67,6 +71,74 @@ def _format_config_error(exc: Exception, scrubber: PhiSecretScrubber) -> str:
             parts.append(f"(+{exc.error_count() - 4} more)")
         return "; ".join(parts) or "Invalid runtime configuration."
     return _scrub_text(str(exc), scrubber) or type(exc).__name__
+
+
+def validate_export_title(
+    raw_title: str,
+    *,
+    scrubber: PhiSecretScrubber | None = None,
+) -> tuple[str | None, str | None]:
+    """Validate optional --title fail-closed without ever echoing raw input."""
+    active_scrubber = scrubber if scrubber is not None else PhiSecretScrubber()
+    if "\r" in raw_title or "\n" in raw_title or "\x00" in raw_title:
+        return None, "Invalid --title: control characters are not allowed."
+
+    cleaned = raw_title.strip()
+    if not cleaned:
+        return None, "Invalid --title: title must not be empty."
+
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
+        return None, "Invalid --title: control characters are not allowed."
+
+    try:
+        active_scrubber.scrub_and_validate({"title": raw_title}, strict=True)
+    except ScrubViolationError as exc:
+        categories = sorted({finding.category.value for finding in exc.findings})
+        category_list = ", ".join(categories) if categories else "policy_violation"
+        return (
+            None,
+            f"Invalid --title: blocked by fail-closed scrubber (categories: {category_list}).",
+        )
+
+    if len(cleaned) > _MAX_TITLE_CHARS:
+        return (
+            None,
+            f"Invalid --title: title must be {_MAX_TITLE_CHARS} characters or fewer.",
+        )
+
+    return cleaned, None
+
+
+def _rewrite_html_title(index_path: Path, cleaned_title: str) -> None:
+    """Safely rewrite <title> in staged index.html using HTML escaping and lambda re.sub."""
+    html_text = index_path.read_text(encoding="utf-8")
+    escaped = html.escape(cleaned_title, quote=True)
+    updated, count = re.subn(
+        r"<title>.*?</title>",
+        lambda _: f"<title>{escaped}</title>",
+        html_text,
+        count=1,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    if count == 0:
+        updated, head_count = re.subn(
+            r"</head>",
+            lambda _: f"<title>{escaped}</title></head>",
+            html_text,
+            count=1,
+            flags=re.IGNORECASE,
+        )
+        if head_count == 0:
+            updated, html_count = re.subn(
+                r"<html[^>]*>",
+                lambda m: f"{m.group(0)}<head><title>{escaped}</title></head>",
+                html_text,
+                count=1,
+                flags=re.IGNORECASE,
+            )
+            if html_count == 0:
+                updated = f"<title>{escaped}</title>\n{html_text}"
+    index_path.write_text(updated, encoding="utf-8")
 
 
 def _validate_out_destination(
@@ -135,6 +207,7 @@ def _stage_and_promote_export(
     dist_dir: Path,
     out: Path,
     manifest_payload: dict[str, Any],
+    cleaned_title: str | None = None,
 ) -> None:
     out_resolved = out.resolve()
     out_resolved.parent.mkdir(parents=True, exist_ok=True)
@@ -150,6 +223,11 @@ def _stage_and_promote_export(
                 shutil.copytree(entry, target)
             else:
                 shutil.copy2(entry, target)
+
+        if cleaned_title is not None:
+            staged_index = stage_dir / "index.html"
+            if staged_index.is_file():
+                _rewrite_html_title(staged_index, cleaned_title)
 
         traces_dir = stage_dir / "traces"
         traces_dir.mkdir(parents=True, exist_ok=True)
@@ -182,26 +260,60 @@ def _stage_and_promote_export(
             shutil.rmtree(stage_dir, ignore_errors=True)
 
 
+def stage_and_promote_export(
+    *,
+    prepared: Sequence[PreparedTrace],
+    dist_dir: Path,
+    out: Path,
+    manifest_payload: dict[str, Any],
+    cleaned_title: str | None = None,
+) -> None:
+    """Public wrapper staging and atomically promoting a validated static export bundle."""
+    _stage_and_promote_export(
+        prepared=prepared,
+        dist_dir=dist_dir,
+        out=out,
+        manifest_payload=manifest_payload,
+        cleaned_title=cleaned_title,
+    )
+
+
 def _render_rich_export_summary(
     prepared: Sequence[PreparedTrace],
+    *,
+    cleaned_title: str | None = None,
 ) -> None:
     console = Console()
-    table = Table(title="Glassbox Static Export", expand=False)
-    table.add_column("Trace File", no_wrap=True)
+    total_trace_bytes = sum(item.receipt.byte_size for item in prepared)
+    table_title = (
+        f"Glassbox Static Export — {escape(cleaned_title)}"
+        if cleaned_title is not None
+        else "Glassbox Static Export"
+    )
+    table = Table(title=table_title, expand=False, show_footer=True)
+    table.add_column("Trace File", footer="Total", no_wrap=True)
+    table.add_column("SHA-256", no_wrap=True)
     table.add_column("Events", justify="right", no_wrap=True)
-    table.add_column("Bytes", justify="right", no_wrap=True)
+    table.add_column("Artifacts", justify="right", no_wrap=True)
+    table.add_column("Bytes", justify="right", footer=f"{total_trace_bytes:,}", no_wrap=True)
     table.add_column("Mode", no_wrap=True)
 
     for item in prepared:
+        short_sha = (item.receipt.sha256 or "")[:12]
         table.add_row(
             escape(item.filename),
+            escape(short_sha),
             str(item.receipt.event_count),
+            str(len(item.receipt.artifact_types_present)),
             f"{item.receipt.byte_size:,}",
             escape(item.pipeline_mode),
         )
 
     console.print(table)
-    console.print("[bold green]Export complete[/bold green]: traces/manifest.json + .nojekyll")
+    console.print(
+        f"[bold green]Export complete[/bold green]: traces/manifest.json + .nojekyll "
+        f"({total_trace_bytes:,} total trace bytes)"
+    )
 
 
 def export_command(
@@ -216,6 +328,10 @@ def export_command(
     dist_dir: Annotated[
         Path | None,
         typer.Option("--dist-dir", help="Path to built frontend dist directory."),
+    ] = None,
+    title: Annotated[
+        str | None,
+        typer.Option("--title", help="Optional custom HTML <title> for the exported bundle."),
     ] = None,
     force: Annotated[
         bool,
@@ -238,6 +354,17 @@ def export_command(
             json_output=json_output,
         )
         raise typer.Exit(code=1) from None
+
+    cleaned_title: str | None = None
+    if title is not None:
+        cleaned_title, title_error = validate_export_title(title, scrubber=scrubber)
+        if title_error is not None:
+            _emit_error(
+                title="Export Title Error",
+                errors=[title_error],
+                json_output=json_output,
+            )
+            raise typer.Exit(code=1)
 
     resolved_paths, missing = expand_trace_paths(paths)
     if missing or not resolved_paths:
@@ -275,18 +402,33 @@ def export_command(
         dist_dir=resolved_dist,
         out=out,
         manifest_payload=manifest_payload,
+        cleaned_title=cleaned_title,
     )
 
     if json_output:
-        _emit_json(
+        total_trace_bytes = sum(item.receipt.byte_size for item in prepared)
+        trace_receipts = [
             {
-                "passed": True,
-                "schema_version": SCHEMA_VERSION,
-                "trace_count": len(prepared),
-                "traces": [entry["file"] for entry in manifest_payload["traces"]],
-                "manifest": "traces/manifest.json",
-                "nojekyll": True,
+                "file": item.filename,
+                "sha256": item.receipt.sha256,
+                "byte_size": item.receipt.byte_size,
+                "event_count": item.receipt.event_count,
+                "artifact_types_count": len(item.receipt.artifact_types_present),
             }
-        )
+            for item in prepared
+        ]
+        json_payload: dict[str, Any] = {
+            "passed": True,
+            "schema_version": SCHEMA_VERSION,
+            "trace_count": len(prepared),
+            "traces": [entry["file"] for entry in manifest_payload["traces"]],
+            "manifest": "traces/manifest.json",
+            "nojekyll": True,
+            "total_trace_bytes": total_trace_bytes,
+            "trace_receipts": trace_receipts,
+        }
+        if cleaned_title is not None:
+            json_payload["title"] = cleaned_title
+        _emit_json(json_payload)
     else:
-        _render_rich_export_summary(prepared)
+        _render_rich_export_summary(prepared, cleaned_title=cleaned_title)

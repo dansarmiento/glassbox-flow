@@ -4,4 +4,7 @@ export { TextProvenanceView } from "./TextProvenanceView";
 export { CodeGateView } from "./CodeGateView";
 export { HitlDecisionView } from "./HitlDecisionView";
 export { JsonStateView } from "./JsonStateView";
+export { TableDeltaView } from "./TableDeltaView";
+export { MetricCompareView } from "./MetricCompareView";
+export { RichVisualView } from "./RichVisualView";
 export { GenericArtifactCard } from "./GenericArtifactCard";

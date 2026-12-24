@@ -5,7 +5,10 @@ import {
   GenericArtifactCard,
   HitlDecisionView,
   JsonStateView,
+  MetricCompareView,
+  RichVisualView,
   SourceManifestView,
+  TableDeltaView,
   TextProvenanceView,
 } from "../artifacts/index";
 import type {
@@ -56,14 +59,41 @@ function renderArtifactRecord(
     case "json_state":
       return <JsonStateView {...baseProps} artifact={record.artifact} />;
     case "table_delta":
+      return <TableDeltaView {...baseProps} artifact={record.artifact} />;
     case "metric_compare":
-    case "rich_visual": {
+      return <MetricCompareView {...baseProps} artifact={record.artifact} />;
+    case "rich_visual":
+      return <RichVisualView {...baseProps} artifact={record.artifact} />;
+    default: {
       const genericProps: ArtifactRendererProps = {
         ...baseProps,
         artifact: record.artifact,
       };
       return <GenericArtifactCard {...genericProps} />;
     }
+  }
+}
+
+function formatArtifactTabLabel(
+  rec: StoredArtifactRecord | undefined,
+  artifactId: string,
+  hasDuplicateType: boolean,
+): string {
+  if (!rec) {
+    return artifactId;
+  }
+  if (!hasDuplicateType) {
+    return rec.envelope.artifact_type;
+  }
+  switch (rec.artifact.artifact_type) {
+    case "metric_compare":
+      return `${rec.envelope.artifact_type} · ${rec.artifact.chart_hint}`;
+    case "rich_visual":
+      return `${rec.envelope.artifact_type} · ${rec.artifact.renderer}`;
+    case "code_gate":
+      return `${rec.envelope.artifact_type} · ${rec.artifact.language}`;
+    default:
+      return `${rec.envelope.artifact_type} · ${artifactId}`;
   }
 }
 
@@ -316,6 +346,13 @@ export function ArtifactStage(): ReactElement {
               {tabArtifactIds.map((artifactId) => {
                 const rec = reducerState.artifactsById[artifactId];
                 const isSelected = currentFrame.currentArtifactId === artifactId;
+                const sameTypeCount = rec
+                  ? tabArtifactIds.filter(
+                      (id) =>
+                        reducerState.artifactsById[id]?.envelope.artifact_type ===
+                        rec.envelope.artifact_type,
+                    ).length
+                  : 0;
                 return (
                   <button
                     key={artifactId}
@@ -330,7 +367,7 @@ export function ArtifactStage(): ReactElement {
                         : "border-[#243047] bg-[#111827] text-slate-300 hover:border-slate-500 hover:text-slate-100"
                     }`}
                   >
-                    {rec ? rec.envelope.artifact_type : artifactId}
+                    {formatArtifactTabLabel(rec, artifactId, sameTypeCount > 1)}
                   </button>
                 );
               })}
@@ -406,6 +443,7 @@ export function ArtifactStage(): ReactElement {
           <TelemetryFooter
             metadata={currentFrame.metadata}
             telemetryBaseUris={manifest?.telemetry_base_uris ?? null}
+            sessionMode={sessionMode}
           />
         )}
       </div>

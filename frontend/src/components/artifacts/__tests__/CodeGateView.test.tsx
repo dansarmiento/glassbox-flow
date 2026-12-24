@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 afterEach(cleanup);
@@ -234,5 +234,105 @@ describe("CodeGateView & syntaxTokenizer", () => {
     for (const line of pyLines) {
       expect(line.tokens.map((t) => t.text).join("")).toBe(line.raw);
     }
+  });
+});
+
+describe("CodeGateView spark_plan operator summary strip (M4)", () => {
+  it("renders spark-plan-operator-strip only for spark_plan and focuses line on chip click", () => {
+    const { rerender } = render(
+      <CodeGateView
+        artifact={SPARK_CODE_GATE}
+        envelope={SPARK_ENVELOPE}
+        metadata={BASE_METADATA}
+        lens="developer"
+        activeLineageKey={null}
+        activeLineageValue={null}
+      />,
+    );
+
+    const strip = screen.getByTestId("spark-plan-operator-strip");
+    expect(strip).toBeInTheDocument();
+    expect(within(strip).getByText("AQE Skew Split")).toBeInTheDocument();
+    expect(within(strip).getByText("AQEShuffleRead")).toBeInTheDocument();
+    expect(within(strip).getByText("FileScan pruning")).toBeInTheDocument();
+
+    // Clicking AQE Skew Split chip focuses line 6 with data-focused="true"
+    fireEvent.click(within(strip).getByText("AQE Skew Split"));
+    const pre = screen.getByTestId("code-gate-pre");
+    const focusedLine = pre.querySelector('[data-line-number="6"]');
+    expect(focusedLine).toHaveAttribute("data-focused", "true");
+
+    // Non-spark_plan language (json_tool) omits the spark plan operator strip
+    rerender(
+      <CodeGateView
+        artifact={JSON_TOOL_GATE}
+        envelope={{ ...SPARK_ENVELOPE, artifact_id: "art-pa-codegate-002" }}
+        metadata={BASE_METADATA}
+        lens="developer"
+        activeLineageKey={null}
+        activeLineageValue={null}
+      />,
+    );
+    expect(
+      screen.queryByTestId("spark-plan-operator-strip"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders spark-plan-diff-chip for optimization arrows and crimson warning chip for BroadcastNestedLoopJoin", () => {
+    const diffPlan: CodeGateArtifact = {
+      ...SPARK_CODE_GATE,
+      code_text: [
+        "== Physical Plan ==",
+        "AdaptiveSparkPlan (4)",
+        "+- BroadcastHashJoin [cohort_id#12], [cohort_id#41], Inner (3)",
+        "   +- BroadcastNestedLoopJoin BuildRight, Cross (2)",
+        "      +- FileScan parquet omop_claims [partitionFilters=[service_month='2026-12']] (1)",
+      ].join("\n"),
+      operator_highlights: [
+        {
+          line_start: 3,
+          line_end: 3,
+          operator: "SortMergeJoin -> BroadcastHashJoin",
+          note: "AQE switched join strategy at runtime after filtering dim table.",
+          severity: "info",
+        },
+        {
+          line_start: 4,
+          line_end: 4,
+          operator: "BroadcastNestedLoopJoin",
+          note: "Detected non-equi nested loop fallback.",
+          severity: "error",
+        },
+      ],
+    };
+
+    render(
+      <CodeGateView
+        artifact={diffPlan}
+        envelope={{ ...SPARK_ENVELOPE, artifact_id: "art-lh-explain-diff" }}
+        metadata={BASE_METADATA}
+        lens="developer"
+        activeLineageKey={null}
+        activeLineageValue={null}
+      />,
+    );
+
+    const strip = screen.getByTestId("spark-plan-operator-strip");
+    const diffChip = within(strip).getByTestId("spark-plan-diff-chip");
+    expect(diffChip).toHaveTextContent("SortMergeJoin -> BroadcastHashJoin");
+
+    // Clicking diff chip focuses line 3
+    fireEvent.click(diffChip);
+    const line3 = screen
+      .getByTestId("code-gate-pre")
+      .querySelector('[data-line-number="3"]');
+    expect(line3).toHaveAttribute("data-focused", "true");
+
+    // Crimson BroadcastNestedLoopJoin warning chip present
+    const bnljButton = within(strip)
+      .getByText("BroadcastNestedLoopJoin")
+      .closest("button");
+    expect(bnljButton).not.toBeNull();
+    expect(bnljButton?.className).toContain("#EF4444");
   });
 });

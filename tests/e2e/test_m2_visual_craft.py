@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import functools
+import os
 import re
 import socket
 import threading
@@ -27,6 +28,7 @@ REPO_ROOT: Final[Path] = Path(__file__).resolve().parents[2]
 FRONTEND_DIST: Final[Path] = REPO_ROOT / "frontend" / "dist"
 SCREENSHOT_DIR: Final[Path] = REPO_ROOT / "docs" / "screenshots" / "m2"
 VIEWPORTS: Final[tuple[tuple[int, int], ...]] = ((1440, 900), (1280, 720))
+_PNG_MAGIC: Final[bytes] = b"\x89PNG\r\n\x1a\n"
 
 _MACOS_HOME_PREFIX: Final[str] = "/" + "Users" + "/"
 _DOM_LEAK_RES: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
@@ -292,21 +294,46 @@ def _assert_obsidian_tokens_and_fonts(page: Page) -> None:
     )
 
 
-def _capture_verified_png(page: Page, filename: str) -> Path:
-    SCREENSHOT_DIR.mkdir(parents=True, exist_ok=True)
-    target = SCREENSHOT_DIR / filename
-    page.screenshot(path=str(target), full_page=False)
-    assert target.is_file() and target.stat().st_size > 10_000, (
-        f"Screenshot {filename} missing or unexpectedly small."
-    )
-    return target
+def _should_update_screenshots() -> bool:
+    return os.environ.get("GLASSBOX_UPDATE_SCREENSHOTS", "0").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+
+
+def _assert_valid_png(path: Path, *, label: str) -> None:
+    assert path.is_file(), f"{label} {path.name} is missing."
+    data = path.read_bytes()
+    assert len(data) > 10_000, f"{label} {path.name} is unexpectedly small ({len(data)} bytes)."
+    assert data.startswith(_PNG_MAGIC), f"{label} {path.name} has an invalid PNG magic header."
+
+
+def _capture_verified_png(page: Page, filename: str, capture_dir: Path) -> Path:
+    if _should_update_screenshots():
+        SCREENSHOT_DIR.mkdir(parents=True, exist_ok=True)
+        target = SCREENSHOT_DIR / filename
+        page.screenshot(path=str(target), full_page=False)
+        _assert_valid_png(target, label="Updated screenshot")
+        return target
+
+    capture_dir.mkdir(parents=True, exist_ok=True)
+    fresh = capture_dir / filename
+    page.screenshot(path=str(fresh), full_page=False)
+    _assert_valid_png(fresh, label="Captured screenshot")
+
+    baseline = SCREENSHOT_DIR / filename
+    _assert_valid_png(baseline, label="Committed baseline screenshot")
+    return fresh
 
 
 def test_m2_visual_craft_capture_8_pngs_and_tokens(
     replay_server_url: str,
     browser: Browser,
+    tmp_path: Path,
 ) -> None:
     """Capture all 8 M2 visual craft screenshots across 1440x900 & 1280x720 with strict audits."""
+    capture_dir = tmp_path / "m2_screenshots"
     captured_files: list[str] = []
 
     for width, height in VIEWPORTS:
@@ -328,7 +355,11 @@ def test_m2_visual_craft_capture_8_pngs_and_tokens(
 
             _assert_obsidian_tokens_and_fonts(page)
             _assert_zero_overflow_and_zero_leaks(page)
-            shot1 = _capture_verified_png(page, f"01_stage0_origin_customer_{width}x{height}.png")
+            shot1 = _capture_verified_png(
+                page,
+                f"01_stage0_origin_customer_{width}x{height}.png",
+                capture_dir,
+            )
             captured_files.append(shot1.name)
 
             # 2. Policy grounding @ langgraph_policy_eval iter 2 (Customer Lens)
@@ -369,6 +400,7 @@ def test_m2_visual_craft_capture_8_pngs_and_tokens(
             shot2 = _capture_verified_png(
                 page,
                 f"02_policy_grounding_customer_{width}x{height}.png",
+                capture_dir,
             )
             captured_files.append(shot2.name)
 
@@ -402,6 +434,7 @@ def test_m2_visual_craft_capture_8_pngs_and_tokens(
             shot3 = _capture_verified_png(
                 page,
                 f"03_hitl_interlock_customer_{width}x{height}.png",
+                capture_dir,
             )
             captured_files.append(shot3.name)
 
@@ -432,6 +465,7 @@ def test_m2_visual_craft_capture_8_pngs_and_tokens(
             shot4 = _capture_verified_png(
                 page,
                 f"04_developer_lens_inspector_{width}x{height}.png",
+                capture_dir,
             )
             captured_files.append(shot4.name)
 
@@ -463,7 +497,7 @@ def test_m2_lakehouse_switch_code_gate_and_table_delta(
 
         # TableDeltaArtifact with 0.00 decimal_str parity and <10 (Suppressed) amber badge
         page.get_by_test_id("rail-node-duckdb_pyspark_parity").click()
-        table_card = page.get_by_test_id("artifact-generic-table_delta")
+        table_card = page.get_by_test_id("artifact-table_delta")
         expect(table_card).to_be_visible()
         expect(table_card).to_contain_text("0.00")
 
