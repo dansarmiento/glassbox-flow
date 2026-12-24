@@ -1,4 +1,4 @@
-import { ArrowUpRight, GitBranch, Layers } from "lucide-react";
+import { ArrowUpRight, GitBranch, Layers, Play, Radio } from "lucide-react";
 import type { ReactElement } from "react";
 import {
   CodeGateView,
@@ -8,7 +8,11 @@ import {
   SourceManifestView,
   TextProvenanceView,
 } from "../artifacts/index";
-import type { ArtifactRendererProps, LensMode } from "../artifacts/types";
+import type {
+  ArtifactRendererProps,
+  LensMode,
+  LiveHitlControls,
+} from "../artifacts/types";
 import type { StoredArtifactRecord } from "../../store/replayAdapter";
 import { useGlassboxStore } from "../../store/useGlassboxStore";
 import { ContextualEventCard } from "./ContextualEventCard";
@@ -21,6 +25,7 @@ function renderArtifactRecord(
   activeLineageValue: string | null,
   focusedDocId: string | null,
   onSelectEvidenceRef: (refId: string) => void,
+  liveHitl?: LiveHitlControls,
 ): ReactElement {
   const baseProps = {
     envelope: record.envelope,
@@ -41,7 +46,13 @@ function renderArtifactRecord(
     case "code_gate":
       return <CodeGateView {...baseProps} artifact={record.artifact} />;
     case "hitl_decision":
-      return <HitlDecisionView {...baseProps} artifact={record.artifact} />;
+      return (
+        <HitlDecisionView
+          {...baseProps}
+          artifact={record.artifact}
+          liveHitl={liveHitl}
+        />
+      );
     case "json_state":
       return <JsonStateView {...baseProps} artifact={record.artifact} />;
     case "table_delta":
@@ -66,8 +77,22 @@ export function ArtifactStage(): ReactElement {
   const focusedDocId = useGlassboxStore((s) => s.focusedDocId);
   const traceLoading = useGlassboxStore((s) => s.traceLoading);
   const traceError = useGlassboxStore((s) => s.traceError);
+  const sessionMode = useGlassboxStore((s) => s.sessionMode);
+  const liveRunId = useGlassboxStore((s) => s.liveRunId);
+  const liveStatus = useGlassboxStore((s) => s.liveStatus);
+  const liveError = useGlassboxStore((s) => s.liveError);
+  const canStartLiveRun = useGlassboxStore((s) => s.canStartLiveRun);
+  const availableLiveCases = useGlassboxStore((s) => s.availableLiveCases);
+  const selectedLiveCase = useGlassboxStore((s) => s.selectedLiveCase);
+  const pendingHitlArtifactId = useGlassboxStore((s) => s.pendingHitlArtifactId);
+  const hitlSubmitting = useGlassboxStore((s) => s.hitlSubmitting);
+  const hitlError = useGlassboxStore((s) => s.hitlError);
+
   const jumpToArtifact = useGlassboxStore((s) => s.jumpToArtifact);
   const jumpToEvidenceRef = useGlassboxStore((s) => s.jumpToEvidenceRef);
+  const setSelectedLiveCase = useGlassboxStore((s) => s.setSelectedLiveCase);
+  const startLiveRun = useGlassboxStore((s) => s.startLiveRun);
+  const submitHitlDecision = useGlassboxStore((s) => s.submitHitlDecision);
 
   const currentFrame = frames[stepIndex] ?? null;
 
@@ -79,6 +104,99 @@ export function ArtifactStage(): ReactElement {
       >
         <div className="rounded-lg border border-[#243047] bg-[#111827] px-5 py-4 font-mono text-xs text-slate-300">
           Loading synthetic trace stream...
+        </div>
+      </main>
+    );
+  }
+
+  if (sessionMode === "live" && frames.length === 0 && !traceError) {
+    const isConnecting = liveStatus === "connecting";
+    return (
+      <main
+        data-testid="artifact-stage"
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden bg-[#090D14] flex items-center justify-center p-6"
+      >
+        <div
+          data-testid="live-workbench-empty"
+          className="w-full max-w-lg rounded-lg border border-[#243047] bg-[#111827] p-6 space-y-4"
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#22D3EE]/50 bg-[#1A2234] text-[#22D3EE]">
+              <Radio className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <div className="font-mono text-[11px] uppercase tracking-wider text-[#22D3EE]">
+                Live AG-UI 1.0 SSE Workbench
+              </div>
+              <h1 className="text-sm font-semibold text-slate-100">
+                Synthetic Prior-Authorization Execution
+              </h1>
+            </div>
+          </div>
+
+          {availableLiveCases.length > 0 && (
+            <div className="space-y-1.5">
+              <label
+                htmlFor="live-case-select"
+                className="block font-mono text-[11px] uppercase tracking-wider text-slate-400"
+              >
+                Synthetic Case Scenario
+              </label>
+              <select
+                id="live-case-select"
+                data-testid="live-case-selector"
+                value={selectedLiveCase}
+                disabled={isConnecting}
+                onChange={(event) => setSelectedLiveCase(event.target.value)}
+                className="w-full rounded-md border border-[#243047] bg-[#090D14] px-3 py-2 font-mono text-xs text-slate-100 focus:border-[#22D3EE] focus:outline-none disabled:opacity-50 cursor-pointer"
+              >
+                {availableLiveCases.map((caseId) => (
+                  <option
+                    key={caseId}
+                    value={caseId}
+                    className="bg-[#111827] text-slate-100"
+                  >
+                    {caseId}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {liveError && (
+            <div
+              data-testid="live-workbench-error"
+              role="alert"
+              className="rounded-md border border-[#EF4444]/60 bg-[#EF4444]/10 px-3 py-2 font-mono text-xs text-[#EF4444]"
+            >
+              {liveError}
+            </div>
+          )}
+
+          {canStartLiveRun ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <p className="text-xs text-slate-400">
+                {isConnecting
+                  ? "Connecting to live AG-UI 1.0 SSE stream..."
+                  : "Launch an interactive synthetic run with live HITL escalation."}
+              </p>
+              <button
+                type="button"
+                data-testid="live-start-run-btn"
+                disabled={isConnecting}
+                onClick={() => void startLiveRun(selectedLiveCase)}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#22D3EE] bg-[#22D3EE]/15 px-3.5 py-2 font-mono text-xs font-semibold text-[#22D3EE] hover:bg-[#22D3EE]/25 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Start Live Prior-Auth Run</span>
+              </button>
+            </div>
+          ) : (
+            <p className="font-mono text-xs text-slate-300">
+              Waiting for live AG-UI 1.0 SSE stream...
+              {liveRunId ? ` (run: ${liveRunId})` : ""}
+            </p>
+          )}
         </div>
       </main>
     );
@@ -99,6 +217,25 @@ export function ArtifactStage(): ReactElement {
       </main>
     );
   }
+
+  const buildLiveHitlControls = (
+    record: StoredArtifactRecord,
+  ): LiveHitlControls | undefined => {
+    if (sessionMode !== "live" || record.artifact.artifact_type !== "hitl_decision") {
+      return undefined;
+    }
+    return {
+      enabled: true,
+      isPausedAtGate:
+        !record.artifact.resolution &&
+        pendingHitlArtifactId === record.envelope.artifact_id &&
+        (liveStatus === "paused_hitl" || liveStatus === "resuming"),
+      submitting: hitlSubmitting,
+      error: hitlError,
+      onSubmitDecision: (action, operatorNote) =>
+        submitHitlDecision(action, operatorNote, record.envelope.artifact_id),
+    };
+  };
 
   const topologyNode =
     reducerState.topology?.nodes.find((n) => n.node_id === currentFrame.activeNodeId) ?? null;
@@ -210,6 +347,7 @@ export function ArtifactStage(): ReactElement {
             activeLineageValue,
             focusedDocId,
             jumpToEvidenceRef,
+            buildLiveHitlControls(currentArtifactRecord),
           )
         ) : (
           <div className="space-y-4">
@@ -254,6 +392,7 @@ export function ArtifactStage(): ReactElement {
                       activeLineageValue,
                       focusedDocId,
                       jumpToEvidenceRef,
+                      buildLiveHitlControls(stickyArtifactRecord),
                     )}
                   </div>
                 )}

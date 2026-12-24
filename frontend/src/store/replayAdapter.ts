@@ -44,6 +44,13 @@ export interface TraceManifestEntry {
   readonly lineage_keys: Readonly<Record<string, string>>;
 }
 
+export interface TraceManifestLiveConfig {
+  readonly api_base: string;
+  readonly active_run_id?: string | null;
+  readonly can_start_run?: boolean;
+  readonly available_cases?: readonly string[];
+}
+
 export interface TraceManifest {
   readonly schema_version: string;
   readonly generated_at: string;
@@ -54,6 +61,7 @@ export interface TraceManifest {
     readonly phoenix_uri: string;
   };
   readonly traces: readonly TraceManifestEntry[];
+  readonly live?: TraceManifestLiveConfig;
 }
 
 export type NodeExecutionStatus =

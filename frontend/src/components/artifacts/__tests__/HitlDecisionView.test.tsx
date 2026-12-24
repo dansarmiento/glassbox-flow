@@ -154,4 +154,131 @@ describe("HitlDecisionView", () => {
     expect(card).toHaveTextContent("2026-12-23T13:15:00Z");
     expect(screen.queryByTestId("hitl-action-APPROVE")).not.toBeInTheDocument();
   });
+
+  it("enables interactive Live HITL note entry and action submission when paused at live gate", async () => {
+    const user = userEvent.setup();
+    const onSubmitDecision = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <HitlDecisionView
+        artifact={GOLDEN_HITL}
+        envelope={BASE_ENVELOPE}
+        metadata={BASE_METADATA}
+        lens="customer"
+        activeLineageKey="patient_id"
+        activeLineageValue="syn-p-00412"
+        liveHitl={{
+          enabled: true,
+          isPausedAtGate: true,
+          submitting: false,
+          error: null,
+          onSubmitDecision,
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("hitl-live-badge")).toHaveTextContent(
+      "Live HITL Gate — Awaiting Clinician Decision",
+    );
+    expect(screen.queryByTestId("hitl-readonly-badge")).not.toBeInTheDocument();
+
+    const noteInput = screen.getByTestId("hitl-operator-note");
+    await user.type(noteInput, "Please provide full 6-week PT attendance sheet.");
+
+    const actionBtn = screen.getByTestId("hitl-action-REQUEST_MORE_INFO");
+    expect(actionBtn).toBeEnabled();
+    await user.click(actionBtn);
+
+    expect(onSubmitDecision).toHaveBeenCalledTimes(1);
+    expect(onSubmitDecision).toHaveBeenCalledWith(
+      "REQUEST_MORE_INFO",
+      "Please provide full 6-week PT attendance sheet.",
+    );
+  });
+
+  it("locks controls while submitting, displays inline API errors, and transitions to resolution card once resolved", () => {
+    const onSubmitDecision = vi.fn().mockResolvedValue(undefined);
+
+    const { rerender } = render(
+      <HitlDecisionView
+        artifact={GOLDEN_HITL}
+        envelope={BASE_ENVELOPE}
+        metadata={BASE_METADATA}
+        lens="developer"
+        activeLineageKey="patient_id"
+        activeLineageValue="syn-p-00412"
+        liveHitl={{
+          enabled: true,
+          isPausedAtGate: true,
+          submitting: true,
+          error: null,
+          onSubmitDecision,
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("hitl-operator-note")).toBeDisabled();
+    for (const action of GOLDEN_HITL.available_actions) {
+      expect(screen.getByTestId(`hitl-action-${action}`)).toBeDisabled();
+    }
+
+    // Inline 422 / 409 error feedback with buttons unlocked for retry
+    rerender(
+      <HitlDecisionView
+        artifact={GOLDEN_HITL}
+        envelope={BASE_ENVELOPE}
+        metadata={BASE_METADATA}
+        lens="developer"
+        activeLineageKey="patient_id"
+        activeLineageValue="syn-p-00412"
+        liveHitl={{
+          enabled: true,
+          isPausedAtGate: true,
+          submitting: false,
+          error: "Validation failed (422): operator_note is required.",
+          onSubmitDecision,
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("hitl-submit-error")).toHaveTextContent(
+      "Validation failed (422): operator_note is required.",
+    );
+    expect(screen.getByTestId("hitl-action-APPROVE")).toBeEnabled();
+
+    // Transitions cleanly to resolution card once resolved artifact arrives
+    const resolvedArtifact: HitlDecisionArtifact = {
+      ...GOLDEN_HITL,
+      resolution: {
+        action: "APPROVE",
+        resolved_by: "dr_synthetic_md_01",
+        resolved_at: "2026-12-24T00:15:00Z",
+        rationale: "Approved after clinician chart verification.",
+      },
+    };
+
+    rerender(
+      <HitlDecisionView
+        artifact={resolvedArtifact}
+        envelope={BASE_ENVELOPE}
+        metadata={BASE_METADATA}
+        lens="developer"
+        activeLineageKey="patient_id"
+        activeLineageValue="syn-p-00412"
+        liveHitl={{
+          enabled: true,
+          isPausedAtGate: false,
+          submitting: false,
+          error: null,
+          onSubmitDecision,
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId("hitl-resolution-card")).toHaveTextContent(
+      "Approved after clinician chart verification.",
+    );
+    expect(screen.queryByTestId("hitl-operator-note")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("hitl-action-APPROVE")).not.toBeInTheDocument();
+  });
 });

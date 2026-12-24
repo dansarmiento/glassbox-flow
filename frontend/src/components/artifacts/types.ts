@@ -3,9 +3,18 @@ import type {
   ArtifactType,
   GlassboxArtifact,
   GlassboxMetadata,
+  HitlAction,
 } from "../../contracts/generated";
 
 export type LensMode = "customer" | "developer";
+
+export interface LiveHitlControls {
+  readonly enabled: boolean;
+  readonly isPausedAtGate: boolean;
+  readonly submitting: boolean;
+  readonly error: string | null;
+  readonly onSubmitDecision: (action: HitlAction, operatorNote: string) => Promise<void>;
+}
 
 export interface ArtifactEnvelope {
   readonly artifact_id: string;
@@ -35,4 +44,5 @@ export interface ArtifactRendererProps<T extends GlassboxArtifact = GlassboxArti
   readonly focusedDocId?: string | null;
   readonly onSelectEvidenceRef?: (refId: string) => void;
   readonly reconstructedState?: ReconstructedStateContext;
+  readonly liveHitl?: LiveHitlControls;
 }

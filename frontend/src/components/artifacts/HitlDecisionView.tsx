@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import {
   CheckCircle2,
   ExternalLink,
@@ -27,12 +27,24 @@ const ACTION_LABELS: Readonly<Record<HitlAction, string>> = {
   HUMAN_DENY_WITH_RATIONALE: "Human Deny with Rationale",
 };
 
+const LIVE_ACTION_STYLES: Readonly<Record<HitlAction, string>> = {
+  APPROVE:
+    "border-[#10B981]/45 bg-[#1A2234] text-slate-100 hover:border-[#10B981] hover:bg-[#10B981]/15 focus:ring-[#10B981]/50",
+  REQUEST_MORE_INFO:
+    "border-[#22D3EE]/45 bg-[#1A2234] text-slate-100 hover:border-[#22D3EE] hover:bg-[#22D3EE]/15 focus:ring-[#22D3EE]/50",
+  ESCALATE_CLINICAL_DIRECTOR:
+    "border-[#F59E0B]/45 bg-[#1A2234] text-slate-100 hover:border-[#F59E0B] hover:bg-[#F59E0B]/15 focus:ring-[#F59E0B]/50",
+  HUMAN_DENY_WITH_RATIONALE:
+    "border-[#EF4444]/45 bg-[#1A2234] text-slate-100 hover:border-[#EF4444] hover:bg-[#EF4444]/15 focus:ring-[#EF4444]/50",
+};
+
 export function HitlDecisionView({
   artifact,
   envelope,
   lens,
   activeLineageValue,
   onSelectEvidenceRef,
+  liveHitl,
 }: ArtifactRendererProps<HitlDecisionArtifact>): ReactElement {
   const {
     gate_title: gateTitle,
@@ -45,6 +57,17 @@ export function HitlDecisionView({
     available_actions: availableActions,
     resolution,
   } = artifact;
+
+  const [operatorNote, setOperatorNote] = useState("");
+
+  useEffect(() => {
+    setOperatorNote("");
+  }, [envelope.artifact_id]);
+
+  const isInteractiveLiveGate = Boolean(
+    liveHitl?.enabled && liveHitl.isPausedAtGate && !resolution,
+  );
+  const isSubmitting = Boolean(liveHitl?.submitting);
 
   return (
     <section
@@ -155,13 +178,23 @@ export function HitlDecisionView({
               Human Actions Workbench
             </h4>
           </div>
-          <span
-            data-testid="hitl-readonly-badge"
-            className="inline-flex items-center gap-1.5 rounded border border-[#243047] bg-[#1A2234] px-2 py-0.5 text-[11px] text-slate-300"
-          >
-            <Lock className="h-3 w-3 text-[#F59E0B]" aria-hidden="true" />
-            Replay Mode (Read-Only) — Live HITL disposition enabled in M3
-          </span>
+          {isInteractiveLiveGate ? (
+            <span
+              data-testid="hitl-live-badge"
+              className="inline-flex items-center gap-1.5 rounded border border-[#F59E0B]/60 bg-[#F59E0B]/15 px-2 py-0.5 font-mono text-[11px] font-medium text-[#F59E0B]"
+            >
+              <UserCheck className="h-3 w-3 text-[#F59E0B]" aria-hidden="true" />
+              Live HITL Gate — Awaiting Clinician Decision
+            </span>
+          ) : (
+            <span
+              data-testid="hitl-readonly-badge"
+              className="inline-flex items-center gap-1.5 rounded border border-[#243047] bg-[#1A2234] px-2 py-0.5 text-[11px] text-slate-300"
+            >
+              <Lock className="h-3 w-3 text-[#F59E0B]" aria-hidden="true" />
+              Replay Mode (Read-Only) — Live HITL disposition enabled in M3
+            </span>
+          )}
         </div>
 
         {resolution ? (
@@ -187,6 +220,59 @@ export function HitlDecisionView({
                 activeLineageValue={activeLineageValue}
               />
             </p>
+          </div>
+        ) : isInteractiveLiveGate && liveHitl ? (
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <label
+                htmlFor={`hitl-operator-note-${envelope.artifact_id}`}
+                className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400"
+              >
+                Clinician Operator Note
+              </label>
+              <textarea
+                id={`hitl-operator-note-${envelope.artifact_id}`}
+                data-testid="hitl-operator-note"
+                rows={3}
+                value={operatorNote}
+                disabled={isSubmitting}
+                onChange={(event) => setOperatorNote(event.target.value)}
+                placeholder="Enter synthetic clinical disposition rationale..."
+                className="w-full rounded-md border border-[#243047] bg-[#090D14] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-[#22D3EE] focus:outline-none focus:ring-2 focus:ring-[#22D3EE]/40 disabled:opacity-55 disabled:cursor-not-allowed resize-y"
+              />
+            </div>
+
+            {liveHitl.error && (
+              <div
+                data-testid="hitl-submit-error"
+                role="alert"
+                className="rounded-md border border-[#EF4444]/60 bg-[#EF4444]/10 px-3 py-2 font-mono text-xs text-[#EF4444]"
+              >
+                {liveHitl.error}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {availableActions.map((action) => (
+                <button
+                  key={action}
+                  type="button"
+                  disabled={isSubmitting}
+                  data-testid={`hitl-action-${action}`}
+                  onClick={() => void liveHitl.onSubmitDecision(action, operatorNote)}
+                  className={`flex flex-col items-start gap-0.5 rounded-md border px-3 py-2 text-left text-xs transition-colors focus:outline-none focus:ring-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${LIVE_ACTION_STYLES[action]}`}
+                >
+                  <span className="font-semibold text-slate-100">
+                    {ACTION_LABELS[action]}
+                  </span>
+                  {lens === "developer" && (
+                    <span className="font-mono text-[10px] text-slate-400">
+                      {action}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

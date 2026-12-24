@@ -7,10 +7,34 @@ import {
   ExternalLink,
   Pause,
   Play,
+  Radio,
 } from "lucide-react";
 import { useState, type ChangeEvent, type ReactElement } from "react";
+import type { LiveConnectionStatus } from "../../store/liveSseAdapter";
 import { resolveTelemetryLinks } from "../../store/telemetryLinks";
 import { useGlassboxStore } from "../../store/useGlassboxStore";
+
+const LIVE_STATUS_LABELS: Readonly<Record<LiveConnectionStatus, string>> = {
+  idle: "IDLE",
+  connecting: "CONNECTING",
+  live: "LIVE",
+  paused_hitl: "PAUSED (HITL)",
+  resuming: "RESUMING",
+  completed: "COMPLETED",
+  reconnecting: "RECONNECTING",
+  error: "ERROR",
+};
+
+const LIVE_STATUS_STYLES: Readonly<Record<LiveConnectionStatus, string>> = {
+  idle: "border-[#243047] bg-[#1A2234] text-slate-300",
+  connecting: "border-[#22D3EE]/50 bg-[#22D3EE]/10 text-[#22D3EE]",
+  live: "border-[#10B981]/60 bg-[#10B981]/15 text-[#10B981]",
+  paused_hitl: "border-[#F59E0B]/60 bg-[#F59E0B]/15 text-[#F59E0B]",
+  resuming: "border-[#22D3EE]/60 bg-[#22D3EE]/15 text-[#22D3EE]",
+  completed: "border-[#10B981]/50 bg-[#1A2234] text-[#10B981]",
+  reconnecting: "border-[#F59E0B]/60 bg-[#F59E0B]/15 text-[#F59E0B]",
+  error: "border-[#EF4444]/60 bg-[#EF4444]/15 text-[#EF4444]",
+};
 
 export function ScrubberBar(): ReactElement {
   const manifest = useGlassboxStore((s) => s.manifest);
@@ -18,11 +42,15 @@ export function ScrubberBar(): ReactElement {
   const stepIndex = useGlassboxStore((s) => s.stepIndex);
   const lens = useGlassboxStore((s) => s.lens);
   const isPlaying = useGlassboxStore((s) => s.isPlaying);
+  const sessionMode = useGlassboxStore((s) => s.sessionMode);
+  const liveStatus = useGlassboxStore((s) => s.liveStatus);
+  const followLive = useGlassboxStore((s) => s.followLive);
   const setStep = useGlassboxStore((s) => s.setStep);
   const stepPrev = useGlassboxStore((s) => s.stepPrev);
   const stepNext = useGlassboxStore((s) => s.stepNext);
   const jumpToStage0 = useGlassboxStore((s) => s.jumpToStage0);
   const togglePlay = useGlassboxStore((s) => s.togglePlay);
+  const setFollowLive = useGlassboxStore((s) => s.setFollowLive);
 
   const [copied, setCopied] = useState(false);
 
@@ -53,7 +81,7 @@ export function ScrubberBar(): ReactElement {
   return (
     <footer
       data-testid="scrubber-bar"
-      className="h-[52px] w-full shrink-0 border-t border-[#243047] bg-[#111827] px-3 flex items-center gap-3 overflow-hidden"
+      className="h-[52px] w-full shrink-0 border-t border-[#243047] bg-[#111827] px-3 flex items-center gap-2.5 overflow-hidden"
     >
       {/* Transport Controls */}
       <div className="flex items-center gap-1.5 shrink-0">
@@ -111,8 +139,36 @@ export function ScrubberBar(): ReactElement {
         </button>
       </div>
 
+      {/* Live SSE Controls (strictly omitted in Replay / Export modes) */}
+      {sessionMode === "live" && (
+        <div className="flex items-center gap-1.5 shrink-0 border-l border-[#243047] pl-2">
+          <span
+            data-testid="live-status-badge"
+            data-live-status={liveStatus}
+            className={`inline-flex h-7 items-center gap-1.5 rounded border px-2 font-mono text-[10px] font-semibold uppercase tracking-wider whitespace-nowrap ${LIVE_STATUS_STYLES[liveStatus]}`}
+          >
+            <Radio className="w-3 h-3 shrink-0" aria-hidden="true" />
+            <span>{LIVE_STATUS_LABELS[liveStatus]}</span>
+          </span>
+
+          <button
+            type="button"
+            data-testid="scrubber-follow-live"
+            data-following={followLive ? "true" : "false"}
+            onClick={() => setFollowLive(!followLive)}
+            className={`inline-flex h-7 items-center rounded border px-2 font-mono text-[10px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+              followLive
+                ? "border-[#22D3EE] bg-[#22D3EE]/15 text-[#22D3EE]"
+                : "border-[#F59E0B]/60 bg-[#F59E0B]/15 text-[#F59E0B] hover:border-[#F59E0B]"
+            }`}
+          >
+            {followLive ? "Follow Live" : "Jump to Live"}
+          </button>
+        </div>
+      )}
+
       {/* Timeline Slider & Counter */}
-      <div className="flex flex-1 items-center gap-3 min-w-0">
+      <div className="flex flex-1 items-center gap-2.5 min-w-0">
         <label className="sr-only" htmlFor="glassbox-timeline-slider">
           Timeline Step Scrubber
         </label>
@@ -125,7 +181,7 @@ export function ScrubberBar(): ReactElement {
           value={Math.min(stepIndex, Math.max(0, totalFrames - 1))}
           disabled={totalFrames <= 1}
           onChange={handleSliderChange}
-          className="h-1.5 flex-1 min-w-[80px] accent-[#22D3EE] cursor-pointer"
+          className="h-1.5 flex-1 min-w-[60px] accent-[#22D3EE] cursor-pointer"
         />
 
         <span
@@ -138,7 +194,11 @@ export function ScrubberBar(): ReactElement {
         {currentFrame && (
           <span
             title={currentFrame.summaryLabel}
-            className="hidden lg:inline-block max-w-[210px] truncate rounded border border-[#243047] bg-[#090D14] px-2 py-0.5 font-mono text-[10px] text-slate-300 shrink-0"
+            className={`${
+              sessionMode === "live"
+                ? "hidden xl:inline-block max-w-[170px]"
+                : "hidden lg:inline-block max-w-[210px]"
+            } truncate rounded border border-[#243047] bg-[#090D14] px-2 py-0.5 font-mono text-[10px] text-slate-300 shrink-0`}
           >
             {currentFrame.summaryLabel}
           </span>

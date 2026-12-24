@@ -1,4 +1,4 @@
-"""Typer CLI entrypoint (`glassbox`) for validation, diagnostics, replay, and export (M1-M2)."""
+"""Typer CLI entrypoint (`glassbox`) for validation, diagnostics, replay, export, and attach."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from typing import Annotated
 
 import typer
 
+from src.cli.attach_cmd import attach_command
 from src.cli.doctor_cmd import doctor_command
 from src.cli.export_cmd import export_command
 from src.cli.replay_cmd import replay_command
@@ -57,3 +58,4 @@ app.command(name="validate")(validate_command)
 app.command(name="doctor")(doctor_command)
 app.command(name="replay")(replay_command)
 app.command(name="export")(export_command)
+app.command(name="attach")(attach_command)

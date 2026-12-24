@@ -5,6 +5,9 @@ import { useGlassboxStore } from "../../store/useGlassboxStore";
 export function HeaderBar(): ReactElement {
   const manifest = useGlassboxStore((s) => s.manifest);
   const activeTraceId = useGlassboxStore((s) => s.activeTraceId);
+  const sessionMode = useGlassboxStore((s) => s.sessionMode);
+  const liveRunId = useGlassboxStore((s) => s.liveRunId);
+  const liveStatus = useGlassboxStore((s) => s.liveStatus);
   const frames = useGlassboxStore((s) => s.frames);
   const stepIndex = useGlassboxStore((s) => s.stepIndex);
   const reducerState = useGlassboxStore((s) => s.reducerState);
@@ -56,12 +59,23 @@ export function HeaderBar(): ReactElement {
         .join(" | ")
     : "Access context pending";
 
+  const liveDotClass =
+    liveStatus === "paused_hitl" || liveStatus === "reconnecting"
+      ? "bg-[#F59E0B]"
+      : liveStatus === "error"
+        ? "bg-[#EF4444]"
+        : liveStatus === "completed"
+          ? "bg-[#10B981]"
+          : liveStatus === "live" || liveStatus === "connecting" || liveStatus === "resuming"
+            ? "bg-[#22D3EE]"
+            : "bg-slate-500";
+
   return (
     <header
       data-testid="header-bar"
       className="h-12 w-full shrink-0 border-b border-[#243047] bg-[#111827] px-3 flex items-center justify-between gap-2 overflow-hidden"
     >
-      {/* Left: Brand, Trace Selector, Zero-PHI Badge */}
+      {/* Left: Brand, Trace Selector / Live Run Pill, Zero-PHI Badge */}
       <div className="flex items-center gap-2 min-w-0">
         <div className="flex items-center gap-1.5 shrink-0">
           <span className="inline-flex h-6 w-6 items-center justify-center rounded border border-[#22D3EE]/50 bg-[#090D14] text-[#22D3EE]">
@@ -74,23 +88,42 @@ export function HeaderBar(): ReactElement {
 
         <span className="h-4 w-px bg-[#243047] shrink-0" aria-hidden="true" />
 
-        <label className="sr-only" htmlFor="glassbox-trace-select">
-          Select Trace Bundle
-        </label>
-        <select
-          id="glassbox-trace-select"
-          data-testid="trace-selector"
-          value={activeTraceId ?? ""}
-          onChange={handleTraceChange}
-          disabled={!manifest || manifest.traces.length === 0}
-          className="h-7 w-[180px] xl:w-[240px] shrink-0 truncate rounded border border-[#243047] bg-[#090D14] px-2 text-xs text-slate-100 focus:border-[#22D3EE] focus:outline-none cursor-pointer"
-        >
-          {manifest?.traces.map((entry) => (
-            <option key={entry.id} value={entry.id} className="bg-[#111827] text-slate-100">
-              {entry.title}
-            </option>
-          )) ?? <option value="">Loading traces...</option>}
-        </select>
+        {sessionMode === "live" ? (
+          <div
+            data-testid="live-run-pill"
+            title={
+              liveRunId
+                ? `Live Run ${liveRunId} (${liveStatus})`
+                : `Live SSE Session (${liveStatus})`
+            }
+            className="inline-flex h-7 items-center gap-1.5 rounded border border-[#22D3EE]/50 bg-[#1A2234] px-2.5 font-mono text-[11px] text-slate-100 max-w-[180px] xl:max-w-[235px] shrink-0"
+          >
+            <span className={`h-2 w-2 rounded-full shrink-0 ${liveDotClass}`} aria-hidden="true" />
+            <span className="text-[#22D3EE] font-semibold shrink-0">LIVE</span>
+            <span className="text-slate-500 shrink-0">·</span>
+            <span className="truncate text-slate-200">{liveRunId ?? "Ready"}</span>
+          </div>
+        ) : (
+          <>
+            <label className="sr-only" htmlFor="glassbox-trace-select">
+              Select Trace Bundle
+            </label>
+            <select
+              id="glassbox-trace-select"
+              data-testid="trace-selector"
+              value={activeTraceId ?? ""}
+              onChange={handleTraceChange}
+              disabled={!manifest || manifest.traces.length === 0}
+              className="h-7 w-[180px] xl:w-[240px] shrink-0 truncate rounded border border-[#243047] bg-[#090D14] px-2 text-xs text-slate-100 focus:border-[#22D3EE] focus:outline-none cursor-pointer"
+            >
+              {manifest?.traces.map((entry) => (
+                <option key={entry.id} value={entry.id} className="bg-[#111827] text-slate-100">
+                  {entry.title}
+                </option>
+              )) ?? <option value="">Loading traces...</option>}
+            </select>
+          </>
+        )}
 
         <div
           data-testid="zero-phi-badge"

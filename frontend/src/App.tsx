@@ -12,6 +12,7 @@ function parseInitialQueryParams(): InitialLoadOptions {
   }
   const params = new URLSearchParams(window.location.search);
   const traceId = params.get("trace");
+  const runId = params.get("run");
   const rawStep = params.get("step");
   const rawLens = params.get("lens");
   const rawLineage = params.get("lineage");
@@ -31,6 +32,7 @@ function parseInitialQueryParams(): InitialLoadOptions {
 
   return {
     traceId: traceId && traceId.trim().length > 0 ? traceId.trim() : null,
+    runId: runId && runId.trim().length > 0 ? runId.trim() : null,
     step,
     lens,
     lineageKey: rawLineage && rawLineage.trim().length > 0 ? rawLineage.trim() : null,
@@ -50,13 +52,16 @@ function isEditableEventTarget(target: EventTarget | null): boolean {
 
 export function App(): ReactElement {
   const manifestError = useGlassboxStore((s) => s.manifestError);
+  const sessionMode = useGlassboxStore((s) => s.sessionMode);
   const activeTraceId = useGlassboxStore((s) => s.activeTraceId);
+  const liveRunId = useGlassboxStore((s) => s.liveRunId);
   const stepIndex = useGlassboxStore((s) => s.stepIndex);
   const lens = useGlassboxStore((s) => s.lens);
   const activeLineageKey = useGlassboxStore((s) => s.activeLineageKey);
   const isPlaying = useGlassboxStore((s) => s.isPlaying);
 
   const loadManifest = useGlassboxStore((s) => s.loadManifest);
+  const disconnectLiveRun = useGlassboxStore((s) => s.disconnectLiveRun);
   const stepNext = useGlassboxStore((s) => s.stepNext);
   const stepPrev = useGlassboxStore((s) => s.stepPrev);
   const togglePlay = useGlassboxStore((s) => s.togglePlay);
@@ -74,17 +79,36 @@ export function App(): ReactElement {
     didInitRef.current = true;
     const initial = parseInitialQueryParams();
     void loadManifest(initial);
-  }, [loadManifest]);
+    return () => {
+      didInitRef.current = false;
+      disconnectLiveRun();
+    };
+  }, [loadManifest, disconnectLiveRun]);
 
   // Sync URL query params cleanly while preserving relative path/subpath.
   useEffect(() => {
-    if (!activeTraceId || typeof window === "undefined") {
+    if (typeof window === "undefined") {
       return;
     }
+
     const params = new URLSearchParams(window.location.search);
-    params.set("trace", activeTraceId);
-    params.set("step", String(stepIndex));
-    params.set("lens", lens);
+    if (sessionMode === "live") {
+      if (!liveRunId) {
+        return;
+      }
+      params.delete("trace");
+      params.set("run", liveRunId);
+      params.set("step", String(stepIndex));
+      params.set("lens", lens);
+    } else {
+      if (!activeTraceId) {
+        return;
+      }
+      params.set("trace", activeTraceId);
+      params.set("step", String(stepIndex));
+      params.set("lens", lens);
+    }
+
     if (activeLineageKey) {
       params.set("lineage", activeLineageKey);
     } else {
@@ -97,7 +121,7 @@ export function App(): ReactElement {
     if (nextUrl !== currentUrl) {
       window.history.replaceState(null, "", nextUrl);
     }
-  }, [activeTraceId, stepIndex, lens, activeLineageKey]);
+  }, [sessionMode, activeTraceId, liveRunId, stepIndex, lens, activeLineageKey]);
 
   // Auto-playback interval.
   useEffect(() => {
